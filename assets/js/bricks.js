@@ -72,12 +72,18 @@
     [proto, ...proto.querySelectorAll('[data-reveal],[id]')].forEach(n => { n.removeAttribute('data-reveal'); n.removeAttribute('id'); });
     proto.querySelectorAll('img').forEach(i => { i.loading = 'eager'; });
     if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
+    let face = '#fff';
+    for (let n = el; n; n = n.parentElement) {
+      const c = getComputedStyle(n).backgroundColor;
+      if (c && c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent') { face = c; break; }
+    }
     const g = grid(w, h, wide ? 44 : 24, 56);
     const ov = document.createElement('div');
     ov.className = 'bk'; ov.setAttribute('aria-hidden', 'true');
     el.append(ov);
     const anims = make(ov, w, h, g,
       (t, x, y) => {
+        t.style.backgroundColor = face;
         const c = proto.cloneNode(true);
         c.style.cssText += `;position:absolute;left:${-x}px;top:${-y}px;width:${w}px;height:${h}px;margin:0`;
         t.append(c);
