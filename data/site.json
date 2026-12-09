@@ -448,9 +448,9 @@
         },
         {
           "id": "s2",
-          "type": "bullets",
+          "type": "carousel",
           "visible": true,
-          "style": "chips",
+          "label": "Companies supporting Kalyani Recyclers",
           "eyebrow": "",
           "heading": "",
           "items": [

@@ -125,6 +125,45 @@
     });
   }
 
+  // carousels: buttons, progress bar, and autoplay that waits for hover, focus, touch, a hidden tab or calm mode
+  $$('[data-carousel]').forEach(c => {
+    const track = c.querySelector('.carousel__track'), bar = c.querySelector('.carousel__bar span');
+    const prev = c.querySelector('.carousel__prev'), next = c.querySelector('.carousel__next'), play = c.querySelector('.carousel__play');
+    const behavior = () => isCalm() ? 'auto' : 'smooth';
+    const step = () => {
+      const s = track.querySelector('.carousel__slide'), gap = parseFloat(getComputedStyle(track).columnGap) || 0;
+      return (s.offsetWidth + gap) * (track.clientWidth > 700 ? 2 : 1);
+    };
+    const sync = () => {
+      const max = track.scrollWidth - track.clientWidth;
+      bar.style.setProperty('--p', max > 0 ? Math.max(.05, track.scrollLeft / max) : 1);
+    };
+    const go = dir => {
+      const atEnd = track.scrollLeft >= track.scrollWidth - track.clientWidth - 4;
+      if (dir > 0 && atEnd) track.scrollTo({ left: 0, behavior: behavior() });
+      else if (dir < 0 && track.scrollLeft < 4) track.scrollTo({ left: track.scrollWidth, behavior: behavior() });
+      else track.scrollBy({ left: dir * step(), behavior: behavior() });
+    };
+    track.addEventListener('scroll', () => requestAnimationFrame(sync), { passive: true });
+    prev.addEventListener('click', () => go(-1));
+    next.addEventListener('click', () => go(1));
+    sync();
+
+    let auto = true, hold = false, visible = true;
+    const label = () => {
+      play.setAttribute('aria-pressed', !auto);
+      play.textContent = auto ? 'Pause' : 'Play';
+      track.setAttribute('aria-live', auto ? 'off' : 'polite');
+    };
+    label();
+    play.addEventListener('click', () => { auto = !auto; label(); });
+    ['pointerenter', 'focusin', 'touchstart'].forEach(ev => c.addEventListener(ev, () => { hold = true; }, { passive: true }));
+    ['pointerleave', 'focusout'].forEach(ev => c.addEventListener(ev, () => { hold = false; }));
+    c.addEventListener('touchend', () => setTimeout(() => { hold = false; }, 4000), { passive: true });
+    if ('IntersectionObserver' in window) new IntersectionObserver(es => { visible = es[0].isIntersecting; }).observe(c);
+    setInterval(() => { if (auto && !hold && visible && !document.hidden && !isCalm()) go(1); }, 3200);
+  });
+
   // lightbox on native <dialog>
   const links = $$('.gallery a');
   if (links.length) {

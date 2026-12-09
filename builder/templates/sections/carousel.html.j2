@@ -1,0 +1,22 @@
+{% import "macros.j2" as m %}
+<section class="section {{ tone }}">
+  <div class="container">
+    {{ m.head(section) }}
+    <div class="carousel" data-carousel data-reveal role="region" aria-roledescription="carousel" aria-label="{{ section.label or section.heading or 'Carousel' }}">
+      <div class="carousel__track" tabindex="0" aria-live="off">
+        {% for i in section['items'] %}
+        <div class="carousel__slide" role="group" aria-roledescription="slide" aria-label="{{ loop.index }} of {{ loop.length }}">
+          <span class="mono" aria-hidden="true">{{ i | initials }}</span>
+          <p>{{ i }}</p>
+        </div>
+        {% endfor %}
+      </div>
+      <div class="carousel__ctrl">
+        <button type="button" class="carousel__btn carousel__prev" aria-label="Previous">&#8249;</button>
+        <button type="button" class="carousel__btn carousel__next" aria-label="Next">&#8250;</button>
+        <span class="carousel__bar" aria-hidden="true"><span></span></span>
+        <button type="button" class="carousel__play" aria-pressed="false">Pause</button>
+      </div>
+    </div>
+  </div>
+</section>
