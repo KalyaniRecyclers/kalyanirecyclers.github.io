@@ -1,0 +1,17 @@
+{% import "macros.j2" as m %}
+<section class="section {{ tone }}">
+  <div class="container">
+    {{ m.head(section) }}
+    <div class="videos">
+      {% for v in section['items'] %}
+      <figure class="video-card" data-reveal style="--i:{{ loop.index0 % 6 }}">
+        <div class="video">
+          {% if v.youtube_id %}<button class="yt" data-yt="{{ v.youtube_id }}" aria-label="Play video: {{ v.title }}"></button>
+          {% else %}<video controls preload="metadata" playsinline src="{{ v.src }}" aria-label="{{ v.title }}"></video>{% endif %}
+        </div>
+        <figcaption>{{ v.title }}</figcaption>
+      </figure>
+      {% endfor %}
+    </div>
+  </div>
+</section>

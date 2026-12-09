@@ -1,0 +1,27 @@
+{% extends "base.html.j2" %}
+{% block content %}
+{% import "macros.j2" as m %}
+<section class="page-header">
+  <div class="container">
+    {% if project.category %}<span class="tag">{{ project.category }}</span>{% endif %}
+    <h1>{{ project.title }}</h1>
+    {% if project.location %}<p class="lead">{{ project.location }}</p>{% endif %}
+  </div>
+</section>
+<section class="section">
+  <div class="container">
+    <p class="lead">{{ project.summary }}</p>
+    {% if project.facts %}<dl class="facts">{% for f in project.facts %}<div><dt>{{ f.label }}</dt><dd>{{ f.value }}</dd></div>{% endfor %}</dl>{% endif %}
+    {% for p in project.body | paras %}<p>{{ p }}</p>{% endfor %}
+  </div>
+</section>
+<section class="section section--sand">
+  <div class="container">
+    <div class="gallery">
+      {% for g in project.photos %}<a href="/assets/img/{{ g.image }}-{{ images[g.image].v[-1] }}.webp">{{ m.img(g.image, g.alt, "(min-width:960px) 260px, 50vw") }}</a>{% endfor %}
+    </div>
+    {% for v in project.videos %}<div class="videos"><figure class="video-card"><div class="video"><button class="yt" data-yt="{{ v.youtube_id }}" aria-label="Play video: {{ v.title }}"></button></div><figcaption>{{ v.title }}</figcaption></figure></div>{% endfor %}
+    <p style="margin-top:var(--s4)"><a class="link" href="/laying-photos/">&larr; All completed projects</a></p>
+  </div>
+</section>
+{% endblock %}

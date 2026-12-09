@@ -1,0 +1,28 @@
+{
+  "slug": "titan-watch-coimbatore",
+  "title": "TITAN Watch Division",
+  "location": "Coimbatore",
+  "date": "2025-12-25",
+  "category": "Pavers",
+  "published": true,
+  "summary": "11,400 kg of plastic waste reused.",
+  "facts": [
+    {
+      "label": "Plastic used",
+      "value": "11,400 kg"
+    }
+  ],
+  "body": "",
+  "cover": "titan-watch-1",
+  "photos": [
+    {
+      "image": "titan-watch-1",
+      "alt": "Recycled pavers at Titan Watch Division, Coimbatore"
+    },
+    {
+      "image": "titan-watch-2",
+      "alt": "Paver installation at Titan Watch Division, Coimbatore"
+    }
+  ],
+  "videos": []
+}

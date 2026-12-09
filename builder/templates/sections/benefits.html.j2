@@ -1,0 +1,14 @@
+{% import "macros.j2" as m %}
+<section class="section {{ tone }}">
+  <div class="container">
+    {{ m.head(section) }}
+    <div class="panels">
+      {% for c in section.columns %}
+      <div class="panel" data-reveal style="--i:{{ loop.index0 }}">
+        <h3>{{ c.title }}</h3>
+        <ul class="ticks">{% for i in c['items'] %}<li>{{ i }}</li>{% endfor %}</ul>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>

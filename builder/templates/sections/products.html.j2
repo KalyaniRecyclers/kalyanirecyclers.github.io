@@ -1,0 +1,15 @@
+{% import "macros.j2" as m %}
+<section class="section {{ tone }}" id="products">
+  <div class="container">
+    {{ m.head(section) }}
+    <div class="grid{% if section['items'] | length == 5 %} grid--5{% endif %}">
+      {% for p in section['items'] %}
+      <article class="card" data-reveal style="--i:{{ loop.index0 % 6 }}">
+        <div class="card__media">{{ m.img(p.image, p.alt, "(min-width:960px) 25vw, (min-width:600px) 33vw, 100vw") }}</div>
+        <div class="card__body"><h3>{{ p.name }}</h3>
+          <ul class="specs">{% for s in p.specs %}<li>{{ s }}</li>{% endfor %}</ul></div>
+      </article>
+      {% endfor %}
+    </div>
+  </div>
+</section>

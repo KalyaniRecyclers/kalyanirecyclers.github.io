@@ -1,0 +1,9 @@
+{% extends "base.html.j2" %}
+{% block content %}
+{% set ns = namespace(n=0) %}
+{% for section in page.sections if section.visible %}
+{% set ns.n = ns.n + 1 %}
+{% set tone = "section--sand" if ns.n is even else "" %}
+<div class="sec" data-section-id="{{ section.id }}">{% include "sections/" ~ section.type ~ ".html.j2" %}</div>
+{% endfor %}
+{% endblock %}

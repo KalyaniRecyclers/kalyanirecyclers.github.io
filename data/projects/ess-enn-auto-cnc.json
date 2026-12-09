@@ -1,0 +1,28 @@
+{
+  "slug": "ess-enn-auto-cnc",
+  "title": "Ess Enn Auto CNC Pvt Ltd",
+  "location": "Basaveshwaranagar",
+  "date": "2025-12-28",
+  "category": "Pavers",
+  "published": true,
+  "summary": "10,125 kg of plastic waste reused.",
+  "facts": [
+    {
+      "label": "Plastic used",
+      "value": "10,125 kg"
+    }
+  ],
+  "body": "",
+  "cover": "ess-enn-1",
+  "photos": [
+    {
+      "image": "ess-enn-1",
+      "alt": "Recycled paver flooring at Ess Enn Auto CNC, Basaveshwaranagar"
+    },
+    {
+      "image": "ess-enn-2",
+      "alt": "Paver installation at Ess Enn Auto CNC, Basaveshwaranagar"
+    }
+  ],
+  "videos": []
+}

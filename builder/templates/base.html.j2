@@ -1,0 +1,72 @@
+{% import "macros.j2" as m %}{% set nav_path = page.nav_path or page.path -%}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{ page.title }}</title>
+<meta name="description" content="{{ page.description }}">
+<link rel="canonical" href="{{ site.brand.url }}{{ page.path }}">
+{% if not site.indexable or page.noindex %}<meta name="robots" content="noindex">{% endif %}
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="{{ site.brand.name }}">
+<meta property="og:title" content="{{ page.title }}">
+<meta property="og:description" content="{{ page.description }}">
+<meta property="og:url" content="{{ site.brand.url }}{{ page.path }}">
+<meta property="og:image" content="{{ site.brand.url }}/assets/img/{{ site.brand.og_image }}-{{ images[site.brand.og_image].v[-1] }}.webp">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/webp" href="/assets/img/{{ site.brand.logo }}-{{ images[site.brand.logo].v[0] }}.webp">
+<script>document.documentElement.classList.add('js')</script>
+<link rel="preload" href="/assets/fonts/fraunces.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/css/site.css">
+<script type="application/ld+json">{{ jsonld | tojson }}</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="container">
+    <a class="brand" href="/">{{ m.img(site.brand.logo, "", "52px", false, false) }}<span>{{ site.brand.name }}</span></a>
+    <button class="nav-toggle" aria-expanded="false" aria-controls="nav" aria-label="Menu">&#9776;</button>
+    <nav class="nav" id="nav" aria-label="Main">
+      <ul>
+        {% for item in site.nav %}
+        {% if item.children %}
+        <li class="has-sub"><a href="#" aria-haspopup="true">{{ item.label }}</a>
+          <ul class="sub">{% for c in item.children %}<li><a href="{{ c.path }}"{% if c.path == nav_path %} aria-current="page"{% endif %}>{{ c.label }}</a></li>{% endfor %}</ul>
+        </li>
+        {% else %}
+        <li><a href="{{ item.path }}"{% if item.path == nav_path %} aria-current="page"{% endif %}>{{ item.label }}</a></li>
+        {% endif %}
+        {% endfor %}
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+{% block content %}{% endblock %}
+</main>
+
+<footer class="site-footer">
+  <div class="container">
+    <div class="cols">
+      <div><h2>{{ site.brand.name }}</h2><p>{{ site.brand.tagline }}</p></div>
+      <div><h2>Pages</h2><ul>
+        {% for item in site.nav %}{% if item.children %}{% for c in item.children %}<li><a href="{{ c.path }}">{{ c.label }}</a></li>{% endfor %}{% else %}<li><a href="{{ item.path }}">{{ item.label }}</a></li>{% endif %}{% endfor %}
+      </ul></div>
+      <div><h2>Contact</h2><ul>
+        {% for p in site.contact.phones %}<li><a href="tel:{{ p.tel }}">{{ p.display }}</a></li>{% endfor %}
+        {% if site.contact.email %}<li><a href="mailto:{{ site.contact.email }}">{{ site.contact.email }}</a></li>{% endif %}
+        {% for h in site.contact.hours %}<li>{{ h }}</li>{% endfor %}
+        {% if site.contact.address %}<li>{{ site.contact.address }}</li>{% endif %}
+      </ul></div>
+    </div>
+    <p class="legal">{{ site.footer_text }}</p>
+  </div>
+</footer>
+
+{% if site.integrations.callback_url or site.integrations.analytics %}<script>{% if site.integrations.callback_url %}window.CALLBACK_URL={{ site.integrations.callback_url | tojson }};{% if site.integrations.analytics %}window.ANALYTICS_URL=window.CALLBACK_URL;{% endif %}{% endif %}</script>{% endif %}
+<script src="/assets/js/site.js" defer></script>
+</body>
+</html>

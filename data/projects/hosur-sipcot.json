@@ -1,0 +1,28 @@
+{
+  "slug": "hosur-sipcot",
+  "title": "Hosur SIPCOT Industrial Area",
+  "location": "In front of Tanishq Jewellery",
+  "date": "2025-12-26",
+  "category": "Pavers",
+  "published": true,
+  "summary": "36,080 kg of plastic waste reused.",
+  "facts": [
+    {
+      "label": "Plastic used",
+      "value": "36,080 kg"
+    }
+  ],
+  "body": "",
+  "cover": "hosur-1",
+  "photos": [
+    {
+      "image": "hosur-1",
+      "alt": "Recycled pavers at Hosur SIPCOT Industrial Area"
+    },
+    {
+      "image": "hosur-2",
+      "alt": "Paver installation in front of Tanishq Jewellery, Hosur SIPCOT"
+    }
+  ],
+  "videos": []
+}

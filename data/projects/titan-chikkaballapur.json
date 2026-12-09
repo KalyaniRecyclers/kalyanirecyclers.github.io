@@ -1,0 +1,28 @@
+{
+  "slug": "titan-chikkaballapur",
+  "title": "TITAN Chikkaballapur",
+  "location": "KIADB Industrial Area",
+  "date": "2025-12-24",
+  "category": "Pavers",
+  "published": true,
+  "summary": "13,200 kg of plastic waste reused.",
+  "facts": [
+    {
+      "label": "Plastic used",
+      "value": "13,200 kg"
+    }
+  ],
+  "body": "",
+  "cover": "titan-chik-1",
+  "photos": [
+    {
+      "image": "titan-chik-1",
+      "alt": "Recycled pavers and kerbs at Titan, Chikkaballapur"
+    },
+    {
+      "image": "titan-chik-2",
+      "alt": "Car park with recycled pavers at Titan, Chikkaballapur"
+    }
+  ],
+  "videos": []
+}

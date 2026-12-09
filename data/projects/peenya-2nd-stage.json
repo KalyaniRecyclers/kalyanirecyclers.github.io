@@ -1,0 +1,32 @@
+{
+  "slug": "peenya-2nd-stage",
+  "title": "Peenya 2nd Stage",
+  "location": "Peenya",
+  "date": "2025-12-23",
+  "category": "Pavers",
+  "published": true,
+  "summary": "2,775 kg of plastic waste reused.",
+  "facts": [
+    {
+      "label": "Plastic used",
+      "value": "2,775 kg"
+    }
+  ],
+  "body": "",
+  "cover": "peenya-1",
+  "photos": [
+    {
+      "image": "peenya-1",
+      "alt": "Recycled pavers at Peenya 2nd Stage"
+    },
+    {
+      "image": "peenya-2",
+      "alt": "Paver installation at Peenya 2nd Stage"
+    },
+    {
+      "image": "peenya-3",
+      "alt": "Finished paver area at Peenya 2nd Stage"
+    }
+  ],
+  "videos": []
+}

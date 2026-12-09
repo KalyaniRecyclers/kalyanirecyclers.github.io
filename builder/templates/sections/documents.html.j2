@@ -1,0 +1,9 @@
+{% import "macros.j2" as m %}
+<section class="section {{ tone }}">
+  <div class="container">
+    {{ m.head(section) }}
+    <ul class="docs">
+      {% for d in section['items'] %}<li data-reveal style="--i:{{ loop.index0 % 6 }}"><a href="/assets/docs/{{ d.file }}" target="_blank" rel="noopener"><span>{{ d.label }}</span><small>PDF</small></a></li>{% endfor %}
+    </ul>
+  </div>
+</section>

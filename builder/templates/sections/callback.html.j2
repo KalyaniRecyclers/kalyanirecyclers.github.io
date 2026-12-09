@@ -1,0 +1,24 @@
+<section class="section {{ tone }}" id="callback">
+  <div class="container split">
+    <div data-reveal>
+      {% if section.eyebrow %}<p class="eyebrow">{{ section.eyebrow }}</p>{% endif %}
+      <h2>{{ section.heading }}</h2>
+      {% if section.text %}<p class="lead">{{ section.text }}</p>{% endif %}
+    </div>
+    {% if site.integrations.callback_url %}
+    <form class="form" id="cb-form" novalidate data-reveal style="--i:1">
+      <label>Name <input name="name" type="text" required autocomplete="name"></label>
+      <label>Phone number <input name="phone" type="tel" required autocomplete="tel"></label>
+      <input name="website" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px" aria-hidden="true">
+      <button class="btn btn--primary" type="submit">Request a call back</button>
+      <p class="form-note">We use your name and number only to call you back, then delete them.</p>
+      <p id="cb-msg" role="status"></p>
+    </form>
+    {% else %}
+    <div data-reveal style="--i:1">
+      <p>Call us:</p>
+      <ul class="contact-list">{% for p in site.contact.phones %}<li><a class="link" href="tel:{{ p.tel }}">{{ p.display }}</a></li>{% endfor %}</ul>
+    </div>
+    {% endif %}
+  </div>
+</section>

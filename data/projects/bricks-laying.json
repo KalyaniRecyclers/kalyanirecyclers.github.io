@@ -1,0 +1,27 @@
+{
+  "slug": "bricks-laying",
+  "title": "Bricks Laying",
+  "location": "",
+  "date": "2025-12-22",
+  "category": "Poly Bricks",
+  "published": true,
+  "summary": "Building with recycled poly bricks.",
+  "facts": [],
+  "body": "",
+  "cover": "bricks-1",
+  "photos": [
+    {
+      "image": "bricks-1",
+      "alt": "Poly bricks being laid for a wall"
+    },
+    {
+      "image": "bricks-2",
+      "alt": "Interlocking poly bricks in a wall under construction"
+    },
+    {
+      "image": "bricks-3",
+      "alt": "Poly brick wall foundation"
+    }
+  ],
+  "videos": []
+}

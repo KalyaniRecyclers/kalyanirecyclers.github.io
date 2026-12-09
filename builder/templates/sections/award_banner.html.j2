@@ -1,0 +1,13 @@
+{% import "macros.j2" as m %}
+<section class="section {{ tone }}">
+  <div class="container">
+    <div class="award" data-reveal>
+      <div>
+        {% if section.badge %}<div class="award__badge">{{ section.badge }}</div>{% endif %}
+        <h2>{{ section.heading }}</h2>
+        {% for p in section.paragraphs %}<p>{{ p }}</p>{% endfor %}
+      </div>
+      {% if section.images %}<div class="award__media">{% for i in section.images %}{{ m.img(i.image, i.alt, "(min-width:960px) 400px, 100vw") }}{% endfor %}</div>{% endif %}
+    </div>
+  </div>
+</section>

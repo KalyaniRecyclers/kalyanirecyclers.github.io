@@ -1,0 +1,18 @@
+{% import "macros.j2" as m %}
+<section class="section section--dark">
+  <div class="container">
+    {{ m.head(section) }}
+    <div class="grid">
+      {% for c in section['items'] %}
+      <article class="card card--dark" data-reveal style="--i:{{ loop.index0 % 6 }}">
+        <div class="card__media">{{ m.img(c.image, c.alt, "(min-width:960px) 25vw, (min-width:600px) 33vw, 100vw") }}</div>
+        <div class="card__body">
+          <h3>{{ c.name }}</h3>
+          <p>{{ c.location }}</p>
+          <p class="stat__num"><span data-count="{{ c.kg }}">{{ c.kg | inr }}</span><span class="stat__unit">kg used</span></p>
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+  </div>
+</section>

@@ -1,0 +1,13 @@
+{% import "macros.j2" as m %}
+<section class="section {{ tone }}">
+  <div class="container split{% if section.flip %} split--flip{% endif %}">
+    {% if section.image %}<div class="split__media" data-reveal>{{ m.img(section.image, section.alt, "(min-width:960px) 540px, 100vw") }}</div>{% endif %}
+    <div data-reveal style="--i:1">
+      {% if section.eyebrow %}<p class="eyebrow">{{ section.eyebrow }}</p>{% endif %}
+      <h2>{{ section.heading }}</h2>
+      {% for p in section.paragraphs %}<p>{{ p }}</p>{% endfor %}
+      {% if section['items'] %}<ul class="ticks">{% for i in section['items'] %}<li>{{ i }}</li>{% endfor %}</ul>{% endif %}
+      {% if section.button %}<p>{{ m.button(section.button) }}</p>{% endif %}
+    </div>
+  </div>
+</section>

@@ -1,0 +1,8 @@
+{% import "macros.j2" as m %}
+<section class="section section--dark">
+  <div class="container" data-reveal>
+    <h2>{{ section.heading }}</h2>
+    {% if section.text %}<p class="lead">{{ section.text }}</p>{% endif %}
+    {% if section.buttons %}<p>{% for b in section.buttons %}{{ m.button(b) }} {% endfor %}</p>{% endif %}
+  </div>
+</section>

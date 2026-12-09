@@ -1,0 +1,19 @@
+{% macro img(stem, alt, sizes="100vw", priority=false, lazy=true) -%}
+{%- if stem not in images %}{{ fail("unknown image: " ~ stem) }}{% endif -%}
+{%- set m = images[stem] -%}
+<img src="/assets/img/{{ stem }}-{{ m.v[-1] }}.webp" srcset="{% for w in m.v %}/assets/img/{{ stem }}-{{ w }}.webp {{ w }}w{% if not loop.last %}, {% endif %}{% endfor %}" sizes="{{ sizes }}" width="{{ m.w }}" height="{{ m.h }}" alt="{{ alt }}"{% if priority %} fetchpriority="high"{% endif %}{% if lazy %} loading="lazy" decoding="async"{% endif %}>
+{%- endmacro %}
+
+{% macro head(section) -%}
+{% if section.eyebrow or section.heading or section.lead %}
+<div class="section-head" data-reveal>
+  {% if section.eyebrow %}<p class="eyebrow">{{ section.eyebrow }}</p>{% endif %}
+  {% if section.heading %}<h2>{{ section.heading }}</h2>{% endif %}
+  {% if section.lead %}<p class="lead">{{ section.lead }}</p>{% endif %}
+</div>
+{% endif %}
+{%- endmacro %}
+
+{% macro button(b) -%}
+<a class="btn btn--{{ b.style or 'primary' }}" href="{{ b.url }}">{{ b.label }}</a>
+{%- endmacro %}

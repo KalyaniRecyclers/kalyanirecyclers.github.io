@@ -1,0 +1,786 @@
+{
+  "brand": {
+    "name": "Kalyani Recyclers",
+    "tagline": "We Reshape Your Waste",
+    "url": "https://kalyanirecyclers.com",
+    "logo": "logo",
+    "og_image": "hero-parking"
+  },
+  "domain": "",
+  "indexable": false,
+  "contact": {
+    "phones": [
+      {
+        "display": "+91 98192 25823",
+        "tel": "+919819225823"
+      },
+      {
+        "display": "+91 98450 65810",
+        "tel": "+919845065810"
+      }
+    ],
+    "email": "info@kalyanirecyclers.com",
+    "hours": [
+      "Monday – Saturday: 8:00 AM – 6:00 PM",
+      "Sunday: Closed"
+    ],
+    "address": ""
+  },
+  "integrations": {
+    "callback_url": "",
+    "analytics": false
+  },
+  "footer_text": "© Kalyani Recyclers",
+  "nav": [
+    {
+      "label": "Home",
+      "path": "/"
+    },
+    {
+      "label": "About Us",
+      "path": "/kalyani-recyclers/"
+    },
+    {
+      "label": "Recycling Heroes",
+      "path": "/recycling-hero/"
+    },
+    {
+      "label": "Gallery",
+      "children": [
+        {
+          "label": "Event Gallery",
+          "path": "/photo-gallery/"
+        },
+        {
+          "label": "Completed Projects",
+          "path": "/laying-photos/"
+        },
+        {
+          "label": "Awards & Recognition",
+          "path": "/awards-recognition/"
+        },
+        {
+          "label": "Video Gallery",
+          "path": "/video-gallery/"
+        }
+      ]
+    },
+    {
+      "label": "Contact",
+      "path": "/contact-five/"
+    }
+  ],
+  "pages": {
+    "home": {
+      "path": "/",
+      "title": "Kalyani Recyclers | We Reshape Your Waste",
+      "description": "Kalyani Recyclers turns end-of-life industrial plastic waste into eco pavers, eco tiles, kerbs, grass pavers and poly bricks.",
+      "sections": [
+        {
+          "id": "s1",
+          "type": "hero",
+          "visible": true,
+          "eyebrow": "We Reshape Your Waste",
+          "headline": "Sustainable development",
+          "text": "Pavers, kerbs, tiles and poly bricks made from end-of-life industrial plastic waste.",
+          "slides": [
+            {
+              "image": "hero-parking",
+              "alt": "Car park with recycled pavers and green kerbs"
+            },
+            {
+              "image": "hero-lane",
+              "alt": "Two-wheeler parking lane paved with recycled pavers"
+            },
+            {
+              "image": "hero-laying",
+              "alt": "Workers laying recycled pavers on a large yard"
+            }
+          ],
+          "buttons": [
+            {
+              "label": "Request a call back",
+              "url": "#callback",
+              "style": "accent"
+            },
+            {
+              "label": "See products",
+              "url": "#products",
+              "style": "ghost"
+            }
+          ]
+        },
+        {
+          "id": "s2",
+          "type": "products",
+          "visible": true,
+          "eyebrow": "Products",
+          "heading": "Made to last, made from waste",
+          "items": [
+            {
+              "name": "Eco Paver",
+              "image": "paver",
+              "alt": "Eco Paver",
+              "specs": [
+                "Length – 200 mm",
+                "Width – 160 mm",
+                "Thickness – 40 mm",
+                "Load bearing – 60 tons",
+                "Weight – 4 kg per piece"
+              ]
+            },
+            {
+              "name": "Eco Tiles",
+              "image": "tiles",
+              "alt": "Eco Tiles",
+              "specs": [
+                "Length – 300 mm",
+                "Width – 300 mm",
+                "Thickness – 30 mm",
+                "Weight – 3 kg per piece"
+              ]
+            },
+            {
+              "name": "Nature Kerb",
+              "image": "kerb",
+              "alt": "Nature Kerb",
+              "specs": [
+                "Length – 275 mm",
+                "Width – 200 mm",
+                "Thickness – 60 mm",
+                "Weight – #UPDATE#"
+              ]
+            },
+            {
+              "name": "Grass Paver",
+              "image": "grass-paver",
+              "alt": "Grass Paver",
+              "specs": [
+                "Length – #UPDATE#",
+                "Width – #UPDATE#",
+                "Thickness – #UPDATE#",
+                "Weight – #UPDATE#"
+              ]
+            },
+            {
+              "name": "Poly Bricks",
+              "image": "poly-brick",
+              "alt": "Poly Brick",
+              "specs": [
+                "Length – #UPDATE#",
+                "Width – 150 mm",
+                "Thickness – 100 mm",
+                "Weight – 5 kg per piece"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "s3",
+          "type": "benefits",
+          "visible": true,
+          "eyebrow": "Why it matters",
+          "heading": "Benefits",
+          "columns": [
+            {
+              "title": "Environmental benefits",
+              "items": [
+                "Reduce landfill",
+                "Lower carbon footprint",
+                "Prevents incineration",
+                "Saves natural resources"
+              ]
+            },
+            {
+              "title": "Economic benefits",
+              "items": [
+                "Light weight",
+                "Good insulation",
+                "Cost effective",
+                "Termite proof",
+                "Recyclable again",
+                "Support circular economy initiatives"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "s4",
+          "type": "award_banner",
+          "visible": true,
+          "badge": "National Award",
+          "heading": "Special Mention, Plastic Waste Innovation Challenge 2026",
+          "paragraphs": [
+            "Heartiest congratulations on receiving the National Award (Special Mention) under the Plastic Waste Innovation Challenge 2026, organized by the Ministry of Jal Shakti, Government of India, in collaboration with IIT Madras.",
+            "This prestigious recognition is a testament to your innovation, dedication, and commitment to sustainable development. Your achievement makes us all proud and is an inspiration to many.",
+            "Wishing you continued success and many more accolades in the years ahead. Keep up the excellent work!",
+            "Congratulations once again!"
+          ],
+          "images": [
+            {
+              "image": "award-minister",
+              "alt": "Receiving a certificate in a government office"
+            },
+            {
+              "image": "award-logo",
+              "alt": "Innovation Challenge logo, Department of Drinking Water and Sanitation, Ministry of Jal Shakti"
+            }
+          ]
+        },
+        {
+          "id": "s5",
+          "type": "text_image",
+          "visible": true,
+          "eyebrow": "About",
+          "heading": "There is no such thing as “away”",
+          "paragraphs": [
+            "When we throw anything away it must go somewhere.",
+            "Kalyani came up with an innovation and a solution to make valuable products by using industrial EOL (End of Life) waste, recycling it into sustainable eco products. By redirecting industrial plastic waste which was going for incineration, landfill and unethical methods of disposal.",
+            "We are the first company to use all End of Life plastic waste, recycled into a wide range of valuable products like pavers, poly bricks, grass pavers, kerbs, wall tiles and floor tiles. We save sand, cement and water by using poly bricks made by Kalyani Recyclers for building compound walls, security cabins, partitions, car parking, canteens, cottages, STP & ETP tanks, classrooms, toilet blocks and roads."
+          ],
+          "image": "reduce-reuse-recycle",
+          "alt": "Reduce, Reuse, Recycle: circle of life",
+          "flip": false
+        },
+        {
+          "id": "s6",
+          "type": "text_image",
+          "visible": true,
+          "eyebrow": "Get involved",
+          "heading": "Why recycled eco products",
+          "paragraphs": [
+            "India generates enormous plastic waste every year, much of which ends up polluting land and water. Traditional construction materials consume natural resources and energy."
+          ],
+          "items": [
+            "Recycled plastic bricks and interlocking pavers",
+            "Sustainable alternatives to conventional bricks and pavers",
+            "Products made from plastic waste",
+            "Durable, economical and eco-friendly construction solutions"
+          ],
+          "button": {
+            "label": "Contact us",
+            "url": "/contact-five/",
+            "style": "primary"
+          },
+          "image": "park-view",
+          "alt": "Car park with recycled paver flooring and yellow and black kerbs",
+          "flip": true
+        },
+        {
+          "id": "s7",
+          "type": "clients",
+          "visible": true,
+          "eyebrow": "Clients",
+          "heading": "Plastic given a second life",
+          "items": [
+            {
+              "name": "TITAN Chikkaballapur",
+              "location": "KIADB Industrial Area",
+              "kg": 13200,
+              "image": "titan-chik-1",
+              "alt": "Recycled pavers and kerbs at Titan, Chikkaballapur"
+            },
+            {
+              "name": "Ess Enn Auto CNC Pvt Ltd",
+              "location": "Basaveshwaranagar",
+              "kg": 10125,
+              "image": "ess-enn-1",
+              "alt": "Recycled paver flooring at Ess Enn Auto CNC, Basaveshwaranagar"
+            },
+            {
+              "name": "Hosur SIPCOT Industrial Area",
+              "location": "In front of Tanishq Jewellery",
+              "kg": 36080,
+              "image": "hosur-1",
+              "alt": "Recycled pavers at Hosur SIPCOT Industrial Area"
+            },
+            {
+              "name": "TITAN Watch Division",
+              "location": "Coimbatore",
+              "kg": 11400,
+              "image": "titan-watch-1",
+              "alt": "Recycled pavers at Titan Watch Division, Coimbatore"
+            }
+          ]
+        },
+        {
+          "id": "s8",
+          "type": "callback",
+          "visible": true,
+          "eyebrow": "Request a call back",
+          "heading": "We will call you",
+          "text": "Leave your name and number and we will call you back."
+        }
+      ]
+    },
+    "about": {
+      "path": "/kalyani-recyclers/",
+      "title": "About Us | Kalyani Recyclers",
+      "description": "Our mission, what we recycle, why choose Kalyani Recyclers, and our certificates.",
+      "sections": [
+        {
+          "id": "s1",
+          "type": "page_header",
+          "visible": true,
+          "heading": "About Us",
+          "lead": ""
+        },
+        {
+          "id": "s2",
+          "type": "text_image",
+          "visible": true,
+          "eyebrow": "Mission",
+          "heading": "Our mission",
+          "paragraphs": [],
+          "items": [
+            "Reduce plastic pollution",
+            "Promote circular economy",
+            "Deliver strong, long-lasting building products"
+          ],
+          "image": "about-bricks",
+          "alt": "Poly bricks being laid to build a wall",
+          "flip": false
+        },
+        {
+          "id": "s3",
+          "type": "bullets",
+          "visible": true,
+          "style": "chips",
+          "eyebrow": "What we recycle",
+          "heading": "End of life industrial waste",
+          "items": [
+            "MLP waste",
+            "Powder coating powder",
+            "Recron",
+            "Foundry sand",
+            "PT bag",
+            "Fabric",
+            "Polyester",
+            "Jam gutta",
+            "Cross lump",
+            "Raffia bags",
+            "Cement bags",
+            "Chappal waste",
+            "Automobile spares",
+            "Packing waste",
+            "PCB board powder",
+            "CNC machine scrap",
+            "Lens cutting waste",
+            "Cellulose acetate",
+            "ETP sludge",
+            "Molded scrap"
+          ]
+        },
+        {
+          "id": "s4",
+          "type": "bullets",
+          "visible": true,
+          "style": "cards",
+          "eyebrow": "Why us",
+          "heading": "Why choose Kalyani Recyclers?",
+          "items": [
+            "Sustainable manufacturing process",
+            "Faster project completion",
+            "Reduce material wastage",
+            "Supports ESG, CSR & green initiatives"
+          ]
+        },
+        {
+          "id": "s5",
+          "type": "documents",
+          "visible": true,
+          "eyebrow": "Certificates",
+          "heading": "Certificates and reports",
+          "items": [
+            {
+              "label": "MSME Certificate",
+              "file": "msme-certificate.pdf"
+            },
+            {
+              "label": "Scrap Used Certificate",
+              "file": "scrap-used-certificate.pdf"
+            },
+            {
+              "label": "Pollution Consent Certificate",
+              "file": "pollution-consent-certificate.pdf"
+            },
+            {
+              "label": "Test Report",
+              "file": "test-report.pdf"
+            },
+            {
+              "label": "GST Certificate",
+              "file": "gst-certificate.pdf"
+            }
+          ]
+        },
+        {
+          "id": "s6",
+          "type": "gallery_grid",
+          "visible": true,
+          "heading": "",
+          "items": [
+            {
+              "image": "about-exhibition",
+              "alt": "Visitors at the Kalyani Recyclers stall at an exhibition"
+            },
+            {
+              "image": "about-stall",
+              "alt": "Kalyani stall with sample bricks and display boards"
+            }
+          ]
+        }
+      ]
+    },
+    "heroes": {
+      "path": "/recycling-hero/",
+      "title": "Recycling Super Heroes | Kalyani Recyclers",
+      "description": "The companies supporting sustainable growth by recycling their waste into valuable products with Kalyani Recyclers.",
+      "sections": [
+        {
+          "id": "s1",
+          "type": "page_header",
+          "visible": true,
+          "heading": "Recycling Super Heroes",
+          "lead": "Below listed companies are the Super Heroes supporting us for sustainable growth by recycling waste into valuable products.",
+          "image": "heroes-illustration",
+          "alt": "Recycling superhero illustration"
+        },
+        {
+          "id": "s2",
+          "type": "bullets",
+          "visible": true,
+          "style": "chips",
+          "eyebrow": "",
+          "heading": "",
+          "items": [
+            "Titan Eyewear",
+            "Shahi Export",
+            "South Western Railway",
+            "Microtex",
+            "Mill Works",
+            "L M Wind Mill",
+            "MRPL – Mangalore Refinery and Petrochemical Limited",
+            "Sabari Recyclers",
+            "Titan Jewellery",
+            "Podolite Footwear",
+            "Paragon",
+            "L N Cloth Exporters",
+            "Foxconn – iPhone",
+            "Titan Watch Division",
+            "Dhruti Masala",
+            "Urrja Bus Décor",
+            "Moldrich",
+            "Rajmane Foundry",
+            "Hegde Foundry",
+            "Hi-Tech Foundry",
+            "Anjane Enterprise",
+            "Asian Paints",
+            "Leantech Engineering",
+            "SM Air Tech",
+            "Ess Enn Auto CNC Pvt Ltd"
+          ]
+        }
+      ]
+    },
+    "gallery": {
+      "path": "/photo-gallery/",
+      "title": "Photo Gallery | Kalyani Recyclers",
+      "description": "Photos from exhibitions, award events and product displays by Kalyani Recyclers.",
+      "sections": [
+        {
+          "id": "s1",
+          "type": "page_header",
+          "visible": true,
+          "heading": "Photo Gallery",
+          "lead": ""
+        },
+        {
+          "id": "s2",
+          "type": "gallery_grid",
+          "visible": true,
+          "heading": "",
+          "items": [
+            {
+              "image": "gallery-01",
+              "alt": "Interlocking paver blocks"
+            },
+            {
+              "image": "gallery-02",
+              "alt": "Two men holding a framed award in a workshop"
+            },
+            {
+              "image": "gallery-03",
+              "alt": "Two men posing at an exhibition stall"
+            },
+            {
+              "image": "gallery-04",
+              "alt": "Newly laid paver footpath beside a road"
+            },
+            {
+              "image": "gallery-05",
+              "alt": "Small structure built from recycled plastic bricks"
+            },
+            {
+              "image": "gallery-06",
+              "alt": "Two men at an exhibition stall"
+            },
+            {
+              "image": "gallery-07",
+              "alt": "Visitors seated at the Plastindia exhibition"
+            },
+            {
+              "image": "gallery-08",
+              "alt": "Award presentation on stage at a plastics industry event"
+            },
+            {
+              "image": "gallery-09",
+              "alt": "Receiving a certificate in a government office with Indian flags"
+            },
+            {
+              "image": "gallery-10",
+              "alt": "Visitors looking at photo displays at the Kalyani stall"
+            },
+            {
+              "image": "gallery-11",
+              "alt": "Kalyani exhibition stall with banners"
+            },
+            {
+              "image": "gallery-12",
+              "alt": "Paved walkway beside a boundary wall"
+            },
+            {
+              "image": "gallery-13",
+              "alt": "Group receiving a certificate in a meeting room"
+            },
+            {
+              "image": "gallery-14",
+              "alt": "Team at the Plastindia KPLEX exhibition"
+            },
+            {
+              "image": "gallery-15",
+              "alt": "Interlocking paver blocks"
+            },
+            {
+              "image": "gallery-16",
+              "alt": "Paved lane beside a blue boundary fence"
+            },
+            {
+              "image": "gallery-17",
+              "alt": "Three people at the Kalyani exhibition stall"
+            },
+            {
+              "image": "gallery-18",
+              "alt": "Visitors at an exhibition stall"
+            },
+            {
+              "image": "gallery-19",
+              "alt": "Visitors gathered at an exhibition"
+            },
+            {
+              "image": "gallery-20",
+              "alt": "Display boards with project photos and sample bricks"
+            },
+            {
+              "image": "gallery-21",
+              "alt": "Visitors examining a sample paver at the stall"
+            },
+            {
+              "image": "gallery-22",
+              "alt": "Display board and sample bricks at the exhibition"
+            },
+            {
+              "image": "gallery-23",
+              "alt": "Visitors at the Kalyani stall"
+            },
+            {
+              "image": "gallery-24",
+              "alt": "A woman standing beside product displays and sample bricks"
+            },
+            {
+              "image": "gallery-25",
+              "alt": "Visitor at an exhibition stall with paver samples"
+            },
+            {
+              "image": "gallery-26",
+              "alt": "Three people at the exhibition stall"
+            },
+            {
+              "image": "gallery-27",
+              "alt": "Busy exhibition hall with visitors at the Kalyani stall"
+            },
+            {
+              "image": "gallery-28",
+              "alt": "Visitors discussing at the exhibition stall"
+            },
+            {
+              "image": "gallery-29",
+              "alt": "Exhibition stall with sample bricks"
+            },
+            {
+              "image": "gallery-30",
+              "alt": "Two men standing beside the stall"
+            },
+            {
+              "image": "gallery-31",
+              "alt": "Visitors speaking with staff at an exhibition stall"
+            },
+            {
+              "image": "gallery-32",
+              "alt": "Two men at a table with sample bricks"
+            },
+            {
+              "image": "gallery-33",
+              "alt": "Exhibition hall with several stalls"
+            },
+            {
+              "image": "gallery-34",
+              "alt": "Woman beside a display board at the exhibition"
+            },
+            {
+              "image": "gallery-35",
+              "alt": "Visitors gathered at the stall"
+            },
+            {
+              "image": "gallery-36",
+              "alt": "Visitors speaking with staff at the Kalyani stall"
+            },
+            {
+              "image": "gallery-37",
+              "alt": "Entrance sign of the KPLEX plastics exhibition"
+            },
+            {
+              "image": "gallery-38",
+              "alt": "Visitor at the stall with paver samples on display"
+            }
+          ]
+        }
+      ]
+    },
+    "projects": {
+      "path": "/laying-photos/",
+      "title": "Completed Projects | Kalyani Recyclers",
+      "description": "Projects completed with recycled plastic pavers, kerbs and poly bricks.",
+      "sections": [
+        {
+          "id": "s1",
+          "type": "page_header",
+          "visible": true,
+          "heading": "Creative Projects",
+          "lead": "Made with recycled materials."
+        },
+        {
+          "id": "s2",
+          "type": "projects_grid",
+          "visible": true,
+          "heading": ""
+        }
+      ]
+    },
+    "awards": {
+      "path": "/awards-recognition/",
+      "title": "Awards & Recognition | Kalyani Recyclers",
+      "description": "Awards and recognition received by Kalyani Recyclers.",
+      "sections": [
+        {
+          "id": "s1",
+          "type": "page_header",
+          "visible": true,
+          "heading": "Awards & Recognition",
+          "lead": "Receiving best innovative product award."
+        },
+        {
+          "id": "s2",
+          "type": "gallery_grid",
+          "visible": true,
+          "heading": "",
+          "items": [
+            {
+              "image": "kspa-award",
+              "alt": "Receiving an award at a Karnataka State Polymers Association event"
+            },
+            {
+              "image": "award-stall",
+              "alt": "Receiving an award in front of the Kalyani exhibition stall"
+            },
+            {
+              "image": "award-hall",
+              "alt": "Certificate presented at a meeting hall"
+            },
+            {
+              "image": "award-csr",
+              "alt": "Rotary India National CSR Award trophy and certificate presented to Titan Company Limited"
+            },
+            {
+              "image": "award-stage",
+              "alt": "Award ceremony on stage with a group of guests"
+            },
+            {
+              "image": "award-titan-letter",
+              "alt": "Letter of appreciation from Titan Company Limited"
+            }
+          ]
+        }
+      ]
+    },
+    "videos": {
+      "path": "/video-gallery/",
+      "title": "Video Gallery | Kalyani Recyclers",
+      "description": "Videos of recycled paver laying and road roller testing.",
+      "sections": [
+        {
+          "id": "s1",
+          "type": "page_header",
+          "visible": true,
+          "heading": "Video Gallery",
+          "lead": ""
+        },
+        {
+          "id": "s2",
+          "type": "video_grid",
+          "visible": true,
+          "items": [
+            {
+              "title": "Laying of Recycled Pavers",
+              "src": "/assets/video/laying-pavers.mp4"
+            },
+            {
+              "title": "Road Roller Testing",
+              "src": "/assets/video/road-roller-testing.mp4"
+            }
+          ]
+        }
+      ]
+    },
+    "contact": {
+      "path": "/contact-five/",
+      "title": "Contact Us | Kalyani Recyclers",
+      "description": "Contact Kalyani Recyclers by phone or email, or request a call back.",
+      "sections": [
+        {
+          "id": "s1",
+          "type": "page_header",
+          "visible": true,
+          "heading": "Contact Us",
+          "lead": "Please let us know if you have a question, want to leave a comment, or would like further information about Kalyani Recyclers."
+        },
+        {
+          "id": "s2",
+          "type": "contact_details",
+          "visible": true,
+          "heading": "Client inquiries",
+          "image": "contact-pavers",
+          "alt": "Recycled pavers laid in an industrial yard"
+        },
+        {
+          "id": "s3",
+          "type": "callback",
+          "visible": true,
+          "eyebrow": "Enquiry",
+          "heading": "Request a call back",
+          "text": "Leave your name and number and we will call you back."
+        }
+      ]
+    }
+  }
+}

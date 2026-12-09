@@ -1,0 +1,10 @@
+{% import "macros.j2" as m %}
+<section class="page-header">
+  <div class="container{% if section.image %} split{% endif %}">
+    <div>
+      <h1>{{ section.heading }}</h1>
+      {% if section.lead %}<p class="lead">{{ section.lead }}</p>{% endif %}
+    </div>
+    {% if section.image %}<div class="split__media">{{ m.img(section.image, section.alt, "(min-width:960px) 540px, 100vw", false, false) }}</div>{% endif %}
+  </div>
+</section>

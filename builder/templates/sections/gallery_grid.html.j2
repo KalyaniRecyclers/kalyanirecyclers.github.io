@@ -1,0 +1,9 @@
+{% import "macros.j2" as m %}
+<section class="section {{ tone }}">
+  <div class="container">
+    {{ m.head(section) }}
+    <div class="gallery">
+      {% for g in section['items'] %}<a href="/assets/img/{{ g.image }}-{{ images[g.image].v[-1] }}.webp">{{ m.img(g.image, g.alt, "(min-width:960px) 260px, 50vw", false, loop.index > 4) }}</a>{% endfor %}
+    </div>
+  </div>
+</section>

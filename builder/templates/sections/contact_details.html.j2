@@ -1,0 +1,15 @@
+{% import "macros.j2" as m %}
+<section class="section {{ tone }}">
+  <div class="container split">
+    <div data-reveal>
+      <h2>{{ section.heading }}</h2>
+      <ul class="contact-list">
+        {% for p in site.contact.phones %}<li><a class="link" href="tel:{{ p.tel }}">{{ p.display }}</a></li>{% endfor %}
+        {% if site.contact.email %}<li><a class="link" href="mailto:{{ site.contact.email }}">{{ site.contact.email }}</a></li>{% endif %}
+        {% for h in site.contact.hours %}<li>{{ h }}</li>{% endfor %}
+        {% if site.contact.address %}<li>{{ site.contact.address }}</li>{% endif %}
+      </ul>
+    </div>
+    {% if section.image %}<div class="split__media" data-reveal style="--i:1">{{ m.img(section.image, section.alt, "(min-width:960px) 540px, 100vw") }}</div>{% endif %}
+  </div>
+</section>
