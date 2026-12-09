@@ -1,5 +1,6 @@
 {% import "macros.j2" as m %}
 <section class="page-header">
+  {{ m.leaf(1) }}{{ m.leaf(2) }}
   <div class="container{% if section.image %} split{% endif %}">
     <div>
       <h1>{{ section.heading }}</h1>

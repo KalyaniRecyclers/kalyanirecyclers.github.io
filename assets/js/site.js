@@ -1,13 +1,18 @@
 (function () {
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const root = document.documentElement;
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 
-  // header: transparent over hero, solid after scrolling
+  // calm mode: "Pause animations" button, or the visitor's reduced-motion setting
+  const stored = (() => { try { return localStorage.getItem('calm'); } catch (e) { return null; } })();
+  const reduceMq = matchMedia('(prefers-reduced-motion: reduce)');
+  const reduce = stored === null ? reduceMq.matches : stored === '1';
+  root.classList.toggle('calm', reduce);
+  const isCalm = () => root.classList.contains('calm');
+
+  // header: transparent over hero, solid after scrolling; mobile menu
   const header = document.querySelector('.site-header');
+  const hasHero = !!document.querySelector('.hero');
   if (header) {
-    const hasHero = !!document.querySelector('.hero');
-    const sync = () => header.classList.toggle('is-solid', !hasHero || scrollY > 40);
-    sync(); addEventListener('scroll', sync, { passive: true });
     const toggle = header.querySelector('.nav-toggle');
     toggle && toggle.addEventListener('click', () => {
       const open = header.classList.toggle('nav-open');
@@ -15,14 +20,41 @@
     });
   }
 
-  // reveal on scroll, once
+  // one scroll handler (rAF-throttled): header, progress bar, hero parallax
+  const bar = document.createElement('div');
+  bar.className = 'progress'; bar.setAttribute('aria-hidden', 'true');
+  document.body.prepend(bar);
+  const heroImgs = $$('.hero__slide img');
+  const hero = document.querySelector('.hero');
+  let ticking = false;
+  const onScroll = () => {
+    ticking = false;
+    const y = scrollY, max = document.documentElement.scrollHeight - innerHeight;
+    if (header) header.classList.toggle('is-solid', !hasHero || y > 40);
+    bar.style.setProperty('--p', max > 0 ? Math.min(y / max, 1) : 0);
+    if (hero && !isCalm() && y < hero.offsetHeight) {
+      const shift = Math.min(y * .15, hero.offsetHeight * .07);
+      heroImgs.forEach(i => { i.style.translate = `0 ${shift}px`; });
+    }
+  };
+  addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(onScroll); } }, { passive: true });
+  onScroll();
+
+  // reveal on scroll, once (calm mode forces everything visible through CSS)
   const reveal = $$('[data-reveal]');
-  if ('IntersectionObserver' in window && !reduce) {
+  if ('IntersectionObserver' in window) {
     const io = new IntersectionObserver(es => es.forEach(e => {
       if (e.isIntersecting) { e.target.classList.add('is-in'); io.unobserve(e.target); }
     }), { threshold: .15, rootMargin: '0px 0px -8% 0px' });
     reveal.forEach(el => io.observe(el));
   } else reveal.forEach(el => el.classList.add('is-in'));
+
+  // ambient motion only runs for sections that are on screen
+  const ambient = $$('.hero, .page-header, .section--sand, .section--dark');
+  if ('IntersectionObserver' in window) {
+    const vo = new IntersectionObserver(es => es.forEach(e => e.target.classList.toggle('in-view', e.isIntersecting)));
+    ambient.forEach(el => vo.observe(el));
+  } else ambient.forEach(el => el.classList.add('in-view'));
 
   // count-up, once
   const fmt = new Intl.NumberFormat('en-IN');
@@ -43,20 +75,52 @@
     counters.forEach(el => co.observe(el));
   } else counters.forEach(el => el.textContent = fmt.format(Number(el.dataset.count)));
 
-  // hero cross-fade (paused when tab hidden or reduced motion)
+  // hero cross-fade (paused when the tab is hidden or in calm mode)
   const slides = $$('.hero__slide');
+  let timer = null, startSlides = () => {}, stopSlides = () => {};
   if (slides.length) {
-    let i = 0, timer;
+    let i = 0;
     slides[0].classList.add('is-active');
     const next = () => {
       slides[i].classList.remove('is-active');
       i = (i + 1) % slides.length;
       slides[i].classList.add('is-active');
     };
-    const start = () => { if (!reduce && slides.length > 1 && !timer) timer = setInterval(next, 7000); };
-    const stop = () => { clearInterval(timer); timer = null; };
-    start();
-    document.addEventListener('visibilitychange', () => document.hidden ? stop() : start());
+    startSlides = () => { if (!isCalm() && slides.length > 1 && !timer) timer = setInterval(next, 7000); };
+    stopSlides = () => { clearInterval(timer); timer = null; };
+    startSlides();
+    document.addEventListener('visibilitychange', () => document.hidden ? stopSlides() : startSlides());
+  }
+
+  // card tilt that follows the pointer (mouse devices only)
+  if (matchMedia('(hover: hover) and (pointer: fine)').matches) {
+    $$('.card').forEach(c => {
+      c.addEventListener('pointermove', e => {
+        if (isCalm()) return;
+        const r = c.getBoundingClientRect();
+        c.style.setProperty('--ry', `${((e.clientX - r.left) / r.width - .5) * 7}deg`);
+        c.style.setProperty('--rx', `${(.5 - (e.clientY - r.top) / r.height) * 7}deg`);
+      });
+      c.addEventListener('pointerleave', () => { c.style.removeProperty('--rx'); c.style.removeProperty('--ry'); });
+    });
+  }
+
+  // pause / resume animations
+  const calmBtn = document.querySelector('.calm-toggle');
+  if (calmBtn) {
+    const label = () => {
+      const on = isCalm();
+      calmBtn.setAttribute('aria-pressed', on);
+      calmBtn.textContent = on ? 'Resume animations' : 'Pause animations';
+    };
+    label();
+    calmBtn.addEventListener('click', () => {
+      root.classList.toggle('calm');
+      try { localStorage.setItem('calm', isCalm() ? '1' : '0'); } catch (e) {}
+      label();
+      isCalm() ? stopSlides() : startSlides();
+      if (isCalm()) heroImgs.forEach(i => { i.style.translate = ''; });
+    });
   }
 
   // lightbox on native <dialog>

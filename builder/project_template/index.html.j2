@@ -1,4 +1,4 @@
-{% extends "base.html.j2" %}
+﻿{% extends "base.html.j2" %}
 {% block content %}
 {% import "macros.j2" as m %}
 <section class="page-header">
@@ -18,7 +18,10 @@
 <section class="section section--sand">
   <div class="container">
     <div class="gallery">
-      {% for g in project.photos %}<a href="/assets/img/{{ g.image }}-{{ images[g.image].v[-1] }}.webp">{{ m.img(g.image, g.alt, "(min-width:960px) 260px, 50vw") }}</a>{% endfor %}
+      {% for g in project.photos %}
+      {% set r = images[g.image].w / images[g.image].h %}
+      <a{% if r < 0.85 %} class="tall"{% elif r > 2.4 %} class="wide"{% endif %} data-reveal style="--i:{{ loop.index0 % 4 }}" href="/assets/img/{{ g.image }}-{{ images[g.image].v[-1] }}.webp">{{ m.img(g.image, g.alt, "(min-width:960px) 260px, 50vw") }}</a>
+      {% endfor %}
     </div>
     {% for v in project.videos %}<div class="videos"><figure class="video-card"><div class="video"><button class="yt" data-yt="{{ v.youtube_id }}" aria-label="Play video: {{ v.title }}"></button></div><figcaption>{{ v.title }}</figcaption></figure></div>{% endfor %}
     <p style="margin-top:var(--s4)"><a class="link" href="/laying-photos/">&larr; All completed projects</a></p>

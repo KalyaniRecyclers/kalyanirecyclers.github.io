@@ -1,6 +1,7 @@
 {% import "macros.j2" as m %}
 <section class="hero" aria-label="{{ section.headline }}">
   {% for s in section.slides %}<div class="hero__slide{% if loop.first %} is-active{% endif %}">{{ m.img(s.image, s.alt, "100vw", loop.first, not loop.first) }}</div>{% endfor %}
+  {{ m.leaf(1) }}{{ m.leaf(2) }}{{ m.leaf(3) }}
   <div class="container"><div class="hero__content">
     {% if section.eyebrow %}<p class="eyebrow">{{ section.eyebrow }}</p>{% endif %}
     <h1>{{ section.headline }}</h1>

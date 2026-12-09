@@ -14,6 +14,10 @@
 {% endif %}
 {%- endmacro %}
 
+{% macro leaf(n) -%}
+<span class="leaf leaf--{{ n }}" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20.5 3.5C11 3 4.5 8 4.5 15.5c0 1.6.4 3 1 4.2C7 15.5 10 12.5 14.5 10.5 11 13 8.8 16 7.7 20c1.3.6 2.8 1 4.3 1C19.5 21 21 12 20.5 3.5z"/></svg></span>
+{%- endmacro %}
+
 {% macro button(b) -%}
 <a class="btn btn--{{ b.style or 'primary' }}" href="{{ b.url }}">{{ b.label }}</a>
 {%- endmacro %}

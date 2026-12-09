@@ -3,7 +3,7 @@
   <div class="container">
     {{ m.head(section) }}
     {% if section.style == "chips" %}
-    <ul class="chips" data-reveal>{% for i in section['items'] %}<li>{{ i }}</li>{% endfor %}</ul>
+    <ul class="chips">{% for i in section['items'] %}<li data-reveal style="--i:{{ loop.index0 % 8 }}">{{ i }}</li>{% endfor %}</ul>
     {% else %}
     <ul class="features">{% for i in section['items'] %}<li data-reveal style="--i:{{ loop.index0 % 6 }}">{{ i }}</li>{% endfor %}</ul>
     {% endif %}
