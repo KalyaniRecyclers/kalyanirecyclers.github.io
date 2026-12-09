@@ -24,7 +24,7 @@
       const x = c * g.bw + (r % 2 ? -g.bw / 2 : 0), y = r * g.bh;
       if (x + g.bw <= 0 || x >= w) continue;
       const t = document.createElement('div');
-      t.style.cssText = `left:${x + 1}px;top:${y + 1}px;width:${g.bw - 2}px;height:${g.bh - 2}px`;
+      t.style.cssText = `position:absolute;overflow:hidden;left:${x + 1}px;top:${y + 1}px;width:${g.bw - 2}px;height:${g.bh - 2}px`;
       fill(t, x + 1, y + 1);
       frag.append(t);
       const f = fly(r, c, g);
@@ -55,6 +55,7 @@
     const g = grid(w, h, wide ? 70 : 40, 44);
     const ov = document.createElement('div');
     ov.className = 'bk'; ov.setAttribute('aria-hidden', 'true');
+    ov.style.cssText = 'position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:4;border-radius:inherit';
     box.append(ov);
     const anims = make(ov, w, h, g,
       (t, x, y) => { t.style.cssText += `;background-image:url("${url}");background-size:${dw}px ${dh}px;background-position:${ox - x}px ${oy - y}px`; },
@@ -80,6 +81,7 @@
     const g = grid(w, h, wide ? 44 : 24, 56);
     const ov = document.createElement('div');
     ov.className = 'bk'; ov.setAttribute('aria-hidden', 'true');
+    ov.style.cssText = 'position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:4;border-radius:inherit';
     el.append(ov);
     const anims = make(ov, w, h, g,
       (t, x, y) => {
@@ -108,6 +110,7 @@
     const g = grid(W, H, W > 700 ? 170 : 90, W > 700 ? 88 : 56);
     const pav = document.createElement('div');
     pav.className = 'paver'; pav.setAttribute('aria-hidden', 'true');
+    pav.style.cssText = 'position:absolute;inset:0;overflow:hidden;pointer-events:none';
     hero.append(pav);
     const anims = make(pav, W, H, g,
       (t, x, y) => { t.style.cssText += `;background-image:url("${url}");background-size:${dw}px ${dh}px;background-position:${ox - x}px ${oy - y}px`; },
