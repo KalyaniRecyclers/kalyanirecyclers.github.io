@@ -127,14 +127,16 @@
 
   // scroll: only things below the first screen are laid brick by brick, so the first load stays instant.
   // They are hidden (not faded) until the wall is complete, so the real content never shows before the effect.
-  const vh = innerHeight, kinds = new Map();
-  const add = (el, fn) => {
-    if (el.getBoundingClientRect().top < vh * .9) return;
+  const vh = innerHeight, kinds = new Map(), cands = [];
+  document.querySelectorAll('.gallery a, .split__media').forEach(b => b.querySelector('img') && cands.push([b, layPhoto]));
+  document.querySelectorAll('.card, .panel, .award, .section-head, .split > div:not(.split__media)').forEach(el => cands.push([el, layBlock]));
+  // read every position first, then write, so the browser lays the page out once instead of once per element
+  const tops = cands.map(([el]) => el.getBoundingClientRect().top);
+  cands.forEach(([el, fn], i) => {
+    if (tops[i] < vh * .9) return;
     el.classList.add('bk-wait', 'is-in');
     kinds.set(el, fn);
-  };
-  document.querySelectorAll('.gallery a, .split__media').forEach(b => b.querySelector('img') && add(b, layPhoto));
-  document.querySelectorAll('.card, .panel, .award, .section-head, .split > div:not(.split__media)').forEach(el => add(el, layBlock));
+  });
   const io = new IntersectionObserver(es => es.forEach(e => {
     if (!e.isIntersecting) return;
     io.unobserve(e.target);
