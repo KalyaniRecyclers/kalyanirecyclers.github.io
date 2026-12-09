@@ -307,9 +307,10 @@ dialog.lightbox::backdrop{background:rgba(8,16,10,.92)}
 .bk,.paver{position:absolute;inset:0;overflow:hidden;pointer-events:none;border-radius:inherit}
 .bk{z-index:4}
 .paver{filter:saturate(1.1) contrast(1.04)}
-.bk i,.paver i{position:absolute;display:block;border-radius:3px;box-shadow:0 2px 6px rgba(0,0,0,.45),inset 0 0 0 1px rgba(255,255,255,.1);transition:transform .19s var(--ease);will-change:transform,opacity}
-.bk--block i{background-image:linear-gradient(135deg,rgba(255,255,255,.09),transparent 55%)}
-.bk-wait img{opacity:0}
+.bk>div,.paver>div{position:absolute;overflow:hidden;border-radius:3px;box-shadow:0 2px 6px rgba(0,0,0,.4);will-change:transform,opacity}
+.bk-wait{visibility:hidden;background:transparent!important}
+.bk-wait .bk,.bk-wait .bk *{visibility:visible}
+.bk-clone,.bk-clone *,.bk-clone::before,.bk-clone::after,.bk-clone *::before,.bk-clone *::after{animation:none!important;transition:none!important}
 .hero__slide.snap{transition:none!important}
 .page-header{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='36'%3E%3Cpath fill='none' stroke='%23fff' stroke-opacity='.07' stroke-width='1.5' d='M0 .75h72M0 18.75h72M0 36.75h72M36 .75v18M0 18.75v18M72 18.75v18'/%3E%3C/svg%3E"),linear-gradient(135deg,var(--green-900),#1f5a2c)}
 
@@ -322,7 +323,7 @@ dialog.lightbox::backdrop{background:rgba(8,16,10,.92)}
 .calm .section-head h2::after{scale:.64 1!important}
 .calm :is(.card,.panel,.features li)::before,.calm .docs a::before{background-size:100% 2px,2px 100%,100% 2px,2px 100%!important;opacity:.3}
 .calm .progress,.calm .bk,.calm .paver{display:none}
-.calm .bk-wait img{opacity:1!important}
+.calm .bk-wait{visibility:visible!important}
 
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
@@ -333,5 +334,5 @@ dialog.lightbox::backdrop{background:rgba(8,16,10,.92)}
   .section-head h2::after{scale:.64 1!important}
   :is(.card,.panel,.features li)::before,.docs a::before{background-size:100% 2px,2px 100%,100% 2px,2px 100%!important;opacity:.3}
   .progress,.bk,.paver{display:none}
-  .bk-wait img{opacity:1!important}
+  .bk-wait{visibility:visible!important}
 }
