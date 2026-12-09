@@ -27,8 +27,8 @@
     "address": ""
   },
   "integrations": {
-    "callback_url": "",
-    "analytics": false
+    "callback_url": "https://script.google.com/macros/s/AKfycbyvItBmSyUysrg-SSJilCAlu6x20Vt2BM_BjgXuonZ7ichsqFhoipUXlYwCHTgvgpGc8A/exec",
+    "analytics": true
   },
   "footer_text": "© Kalyani Recyclers",
   "nav": [

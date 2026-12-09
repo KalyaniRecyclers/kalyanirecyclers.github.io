@@ -63,10 +63,14 @@
     <div data-reveal>
 <p class="eyebrow">Enquiry</p>      <h2>Request a call back</h2>
 <p class="lead">Leave your name and number and we will call you back.</p>    </div>
-    <div data-reveal style="--i:1">
-      <p>Call us:</p>
-      <ul class="contact-list"><li><a class="link" href="tel:+919819225823">+91 98192 25823</a></li><li><a class="link" href="tel:+919845065810">+91 98450 65810</a></li></ul>
-    </div>
+    <form class="form" id="cb-form" novalidate data-reveal style="--i:1">
+      <label>Name <input name="name" type="text" required autocomplete="name"></label>
+      <label>Phone number <input name="phone" type="tel" required autocomplete="tel"></label>
+      <input name="website" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px" aria-hidden="true">
+      <button class="btn btn--primary" type="submit">Request a call back</button>
+      <p class="form-note">We use your name and number only to call you back, then delete them.</p>
+      <p id="cb-msg" role="status"></p>
+    </form>
   </div>
 </section></div>
 </main>
@@ -84,7 +88,7 @@
   </div>
 </footer>
 
-<script src="/assets/js/site.js" defer></script>
+<script>window.CALLBACK_URL="https://script.google.com/macros/s/AKfycbyvItBmSyUysrg-SSJilCAlu6x20Vt2BM_BjgXuonZ7ichsqFhoipUXlYwCHTgvgpGc8A/exec";window.ANALYTICS_URL=window.CALLBACK_URL;</script><script src="/assets/js/site.js" defer></script>
 <script src="/assets/js/bricks.js" defer></script>
 </body>
 </html>
