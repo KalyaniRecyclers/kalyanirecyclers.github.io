@@ -82,8 +82,10 @@
     let i = 0;
     slides[0].classList.add('is-active');
     const next = () => {
-      slides[i].classList.remove('is-active');
+      const cur = slides[i];
       i = (i + 1) % slides.length;
+      if (window.Bricks && !isCalm() && !document.hidden && window.Bricks.pave(hero, cur, slides[i], i % 2 ? 1 : -1)) return;
+      cur.classList.remove('is-active');
       slides[i].classList.add('is-active');
     };
     startSlides = () => { if (!isCalm() && slides.length > 1 && !timer) timer = setInterval(next, 7000); };
