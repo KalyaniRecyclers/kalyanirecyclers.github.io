@@ -366,3 +366,140 @@ dialog.lightbox::backdrop{background:rgba(8,16,10,.92)}
 .prose a{color:var(--green-700);text-decoration:underline}
 .embed{aspect-ratio:var(--ratio,16/9);border-radius:var(--radius);overflow:hidden;background:var(--green-100);box-shadow:var(--shadow)}
 .embed iframe{width:100%;height:100%;border:0}
+
+/* ---------- story: the About page told as a scroll ---------- */
+/* Base styles are always the finished, readable state. Scroll-linked motion is layered on top inside @supports,
+   and the "Pause animations" button / reduced-motion setting remove it again. */
+.story-tone--dark{--sb:#0a1510;--sk:#e9efe8;--sm:#c3cfc2;--sa:#f4b8b8;--sl:var(--accent);background:var(--sb);color:var(--sk)}
+.story-tone--green{--sb:#0f3019;--sk:#eaf3e8;--sm:#b9d3bb;--sa:#a9e3b3;--sl:#7fd28f;background:var(--sb);color:var(--sk)}
+.story-tone--dark :is(h1,h2,h3),.story-tone--green :is(h1,h2,h3){color:#fff}
+.story-intro{max-width:46rem;margin-bottom:var(--s4)}
+.story-intro .eyebrow,.story-banner .eyebrow,.story-kicker{color:var(--sa)}
+.story-intro .lead{color:var(--sm)}
+.story-credit{position:absolute;right:var(--s3);bottom:var(--s2);z-index:2;margin:0;padding:2px 10px;border-radius:999px;background:rgba(0,0,0,.58);color:rgba(255,255,255,.88);font-size:.72rem;line-height:1.6}
+
+/* full-screen photo: opening, chapter title, quote */
+.story-banner{position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:center;min-height:78svh;color:#fff}
+.story-banner--cover{min-height:100svh;align-items:flex-end}
+.story-banner--quote{min-height:72svh;text-align:center}
+.story-banner__media{position:absolute;inset:0;z-index:-2;background:#000}
+.story-banner__media img{width:100%;height:100%;object-fit:cover;filter:saturate(.95) contrast(1.06)}
+.story-banner--cover .story-banner__media img{object-position:50% 62%;filter:saturate(1.08) contrast(1.08) brightness(1.3)}
+.story-banner.story-banner--cover::after{background:linear-gradient(180deg,rgba(6,14,9,.4) 0,rgba(6,14,9,.05) 32%,rgba(6,14,9,.2) 55%,rgba(6,14,9,.9) 100%)}
+.story-banner::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,rgba(6,14,9,.55),rgba(6,14,9,.4) 40%,rgba(6,14,9,.88))}
+.story-banner.story-tone--green::after{background:linear-gradient(180deg,rgba(8,36,16,.55),rgba(8,36,16,.4) 40%,rgba(8,36,16,.9))}
+.story-banner__body{padding-block:calc(var(--header-h) + var(--s5)) var(--s6)}
+.story-title{margin:0 0 var(--s3);max-width:18ch;font:700 clamp(2.1rem,5.6vw,4.4rem)/1.04 var(--font-head);text-shadow:0 2px 28px rgba(0,0,0,.45)}
+.story-banner--cover .story-title{max-width:none;font-size:clamp(2.7rem,8.4vw,6.4rem);line-height:1}
+.story-banner__text{max-width:36rem;margin:0;font-size:clamp(1.1rem,2vw,1.4rem);color:#e6efe5;text-shadow:0 1px 14px rgba(0,0,0,.5)}
+/* the opening text slides up but is never transparent, so the browser can paint (and measure) it at once */
+@keyframes story-up{from{translate:0 .45em}}
+.story-banner--cover .w{display:inline-block;animation:story-up .9s var(--ease) both;animation-delay:calc(var(--w)*.1s)}
+.story-banner--cover .story-banner__body>:not(h1){animation:story-up .9s var(--ease) both;animation-delay:.4s}
+.story-banner--cover .story-banner__body>.eyebrow{animation-delay:0s}
+.story-quote{max-width:50rem;margin:0 auto}
+.story-quote p{margin:0 0 var(--s3);font:italic 600 clamp(1.8rem,5vw,3.6rem)/1.2 var(--font-head);color:#fff;text-shadow:0 2px 24px rgba(0,0,0,.5)}
+.story-quote .w{display:inline-block}
+.story-quote__by{font-size:.85rem;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--sa)}
+.story-hint{position:absolute;left:50%;bottom:18px;translate:-50% 0;display:grid;justify-items:center;gap:8px;font:600 .7rem/1 var(--font-body);letter-spacing:.2em;text-transform:uppercase;color:rgba(255,255,255,.85)}
+.story-hint i{width:2px;height:38px;background:linear-gradient(#fff,transparent);transform-origin:top;animation:hint 2.2s ease-in-out infinite}
+@keyframes hint{0%{transform:scaleY(0)}55%{transform:scaleY(1);opacity:1}100%{transform:scaleY(1);opacity:0}}
+/* floating plastic: bottle, cup, cap, bag, straw, fork */
+.story-debris{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+.deb{position:absolute;width:var(--sz,56px);height:var(--sz,56px);color:rgba(255,255,255,.3);animation:float 11s ease-in-out infinite;animation-delay:var(--d,0s)}
+.deb svg{width:100%;height:100%}
+.d1{left:6%;top:24%;--sz:74px;--sp:.5} .d2{right:9%;top:18%;--sz:56px;--d:-3s;--sp:.8} .d3{left:44%;top:12%;--sz:44px;--d:-6s;--sp:.35}
+.d4{right:20%;top:52%;--sz:84px;--d:-2s;--sp:.65} .d5{left:16%;top:62%;--sz:50px;--d:-8s;--sp:.9} .d6{right:4%;top:70%;--sz:40px;--d:-5s;--sp:.45}
+/* chapter titles are wiped in; the wrapper (not the clipped text) is what the reveal observer watches */
+.js .story-banner--chapter .story-title span{display:inline-block;clip-path:inset(0 100% 0 0);transition:clip-path 1.2s var(--ease) .15s}
+.js .story-banner--chapter .story-banner__body.is-in .story-title span{clip-path:inset(0)}
+
+/* photo story: the photo stays pinned while the cards scroll over it */
+.story-scenes{position:relative;padding-top:var(--s6)}
+.story-stage{display:grid}
+.story-pin{grid-area:1/1;position:sticky;top:0;height:100svh;overflow:hidden;background:#000}
+.story-steps{grid-area:1/1;position:relative;z-index:1;list-style:none;margin:0;padding:0}
+.story-scene{position:absolute;inset:0;margin:0;opacity:0;transition:opacity 1.1s var(--ease)}
+.story-scene.is-active{opacity:1}
+.story-scene>img,.story-scene>video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+/* a portrait video (phone footage) sits as a framed panel over the wide photo; JS switches a landscape video to full-bleed */
+.story-scene>video{background:#0b1a10;inset:auto;top:50%;right:max(var(--s3),calc((100% - var(--max))/2));width:auto;height:78%;aspect-ratio:9/16;max-width:44%;object-fit:cover;transform:translateY(-50%);border-radius:var(--radius);border:3px solid rgba(255,255,255,.16);box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.story-scene[data-card=right]>video:not(.is-wide){right:auto;left:max(var(--s3),calc((100% - var(--max))/2))}
+.story-scene>video.is-wide{inset:0;top:0;right:auto;width:100%;height:100%;max-width:none;aspect-ratio:auto;transform:none;border:0;border-radius:0;box-shadow:none}
+@media(max-width:700px){.story-scene[data-card]>video:not(.is-wide){top:9%;left:auto;right:50%;height:38%;transform:translateX(50%)}}
+.story-scene>img{filter:saturate(.95) contrast(1.05);transform:scale(1.1);transition:transform 9s linear}
+.story-scene.is-active>img{transform:scale(1)}
+.story-scene::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(6,14,9,.6),rgba(6,14,9,.12) 62%,rgba(6,14,9,.4)),linear-gradient(0deg,rgba(6,14,9,.6),transparent 45%)}
+.story-tone--green .story-scene::after{background:linear-gradient(90deg,rgba(8,36,16,.62),rgba(8,36,16,.12) 62%,rgba(8,36,16,.4)),linear-gradient(0deg,rgba(8,36,16,.6),transparent 45%)}
+.story-step{display:flex;align-items:center;min-height:100svh;padding:var(--s5) max(var(--s3),calc((100% - var(--max))/2))}
+.story-step--right{justify-content:flex-end}
+.story-card{max-width:30rem;padding:var(--s4);border-radius:var(--radius);border-left:4px solid var(--sl);background:rgba(7,18,11,.82);box-shadow:0 20px 60px rgba(0,0,0,.4);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.story-tone--green .story-card{background:rgba(8,38,18,.84)}
+.story-kicker{margin:0 0 var(--s2);font:600 .78rem/1 var(--font-body);letter-spacing:.16em;text-transform:uppercase}
+.story-card h3{margin-bottom:var(--s2);font-size:clamp(1.5rem,3vw,2.1rem)}
+.story-card p{color:#dfe8de}
+.story-card .story-kicker{color:var(--sa)}
+.story-stat{display:grid;gap:4px;margin:var(--s3) 0 0;padding-top:var(--s2);border-top:1px solid rgba(255,255,255,.2)}
+.story-stat b{font:700 clamp(1.9rem,4.2vw,2.8rem)/1.05 var(--font-head);color:#fff}
+.story-card .story-stat span{font-size:.95rem;color:var(--sm)}
+.js .story-card{opacity:.72;transform:translateY(36px);transition:opacity .8s var(--ease),transform .8s var(--ease)}
+.js .story-step.is-on .story-card{opacity:1;transform:none}
+@media(max-width:700px){
+  .story-step{align-items:flex-end;padding-block:var(--s4) 9svh}
+  .story-card{max-width:none;padding:var(--s3)}
+}
+
+/* big numbers, and 100 squares that fill in */
+.story-stats{padding-block:var(--s5)}
+@media(min-width:960px){.story-stats{padding-block:var(--s6)}}
+.story-nums{list-style:none;margin:0;padding:0;display:grid;gap:var(--s4);grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr))}
+.story-nums li{padding-top:var(--s3);border-top:3px solid var(--sl)}
+.story-num{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;margin:0 0 var(--s1);font:700 clamp(2.6rem,6vw,4.4rem)/1 var(--font-head);color:#fff}
+.story-num small{font:600 1rem var(--font-body);color:var(--sm)}
+.story-num__label{margin:0 0 var(--s1);color:var(--sk)}
+.story-src{margin:0;font-size:.8rem;color:var(--sm)}
+.story-src--after{margin-top:var(--s3)}
+.story-squares-wrap{display:grid;gap:var(--s4);align-items:center}
+@media(min-width:900px){.story-squares-wrap{grid-template-columns:minmax(0,26rem) 1fr;gap:var(--s5)}}
+.story-squares{display:grid;grid-template-columns:repeat(10,1fr);gap:5px;width:100%;max-width:26rem}
+.story-squares i{aspect-ratio:1;border-radius:3px;background:var(--c);transition:background-color .5s ease calc(var(--n,0)*14ms)}
+.js .story-squares:not(.is-in) i{background:rgba(255,255,255,.1)}
+.c1{--c:#44b35f}.c2{--c:#e3a23a}.c3{--c:#7f8da0}.c4{--c:#d24545}.c5{--c:#9a6bd1}.c6{--c:#3fa7c9}
+.story-legend{list-style:none;margin:0;padding:0;display:grid;gap:var(--s2)}
+.story-legend li{display:grid;grid-template-columns:20px 1fr;gap:12px;align-items:start;font-size:1.15rem;color:var(--sk)}
+.story-legend li>i{width:20px;height:20px;margin-top:5px;border-radius:4px;background:var(--c)}
+.story-legend b{color:#fff}
+
+/* the header turns dark glass (not white) once you scroll on a story page */
+body:has(.story-banner--cover) .site-header.is-solid:not(.nav-open){background:rgba(8,18,11,.88);color:#fff;box-shadow:0 2px 20px rgba(0,0,0,.35);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+body:has(.story-banner--cover) .site-header.is-solid:not(.nav-open) .nav>ul>li>a[aria-current=page]{color:#ffd0d0}
+
+/* scroll-linked motion (Chrome, Edge, Samsung Internet, Safari 26): everything else just shows the finished page */
+@supports (animation-timeline:view()){
+  .story-banner--cover .story-banner__media{animation:story-zoom linear both;animation-timeline:scroll(root);animation-range:0 100vh}
+  .story-banner--cover .story-banner__body{animation:story-away linear both;animation-timeline:scroll(root);animation-range:0 70vh}
+  .deb{animation:float 11s ease-in-out infinite,story-drift linear both;animation-delay:var(--d,0s),0s;animation-timeline:auto,scroll(root);animation-range:normal,0 100vh}
+  .story-banner--chapter .story-banner__media,.story-banner--quote .story-banner__media{inset:-14% 0;animation:story-par linear both;animation-timeline:view()}
+  .story-quote{view-timeline-name:--q}
+  .story-quote .w{animation:story-light linear both;animation-timeline:--q;animation-range:cover calc(8% + var(--w)*2.5%) cover calc(26% + var(--w)*2.5%)}
+}
+@keyframes story-zoom{to{transform:scale(1.16) translateY(6%)}}
+@keyframes story-away{to{opacity:0;transform:translateY(-70px)}}
+@keyframes story-drift{to{transform:translateY(calc(var(--sp,.5)*-70vh))}}
+@keyframes story-par{from{transform:translateY(-7%) scale(1.06)}to{transform:translateY(7%) scale(1)}}
+@keyframes story-light{from{opacity:.2}to{opacity:1}}
+
+/* pause animations / reduced motion: show every finished state */
+.calm .story-card{opacity:1!important;transform:none!important}
+.calm .story-banner--chapter .story-title span{clip-path:none!important}
+.calm .story-squares i{background:var(--c)!important}
+.calm .story-scene>img{transform:none!important}
+.calm .story-hint{display:none}
+@media(prefers-reduced-motion:reduce){
+  .story-card{opacity:1!important;transform:none!important}
+  .story-banner--chapter .story-title span{clip-path:none!important}
+  .story-squares i{background:var(--c)!important}
+  .story-scene>img{transform:none!important}
+  .story-hint{display:none}
+}
+@media(max-width:700px){.story-hint{display:none}}

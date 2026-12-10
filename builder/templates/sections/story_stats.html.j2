@@ -1,0 +1,34 @@
+{% import "macros.j2" as m %}
+<section class="story-stats story-stats--{{ section.style or 'numbers' }} story-tone--{{ section.tone or 'dark' }}">
+  <div class="container">
+    {% if section.eyebrow or section.heading or section.text %}
+    <div class="story-intro" data-reveal>
+      {% if section.eyebrow %}<p class="eyebrow">{{ section.eyebrow }}</p>{% endif %}
+      {% if section.heading %}<h2>{{ section.heading }}</h2>{% endif %}
+      {% if section.text %}<p class="lead">{{ section.text }}</p>{% endif %}
+    </div>
+    {% endif %}
+    {% if section.style == "squares" %}
+    {% set ns = namespace(n=0, src="") %}
+    <div class="story-squares-wrap">
+      <div class="story-squares" data-reveal aria-hidden="true">
+        {% for it in section['items'] %}{% set k = loop.index %}{% for _ in range(it.value | int) %}{% set ns.n = ns.n + 1 %}<i class="c{{ k }}" style="--n:{{ ns.n }}"></i>{% endfor %}{% if it.source and not ns.src %}{% set ns.src = it.source %}{% endif %}{% endfor %}
+      </div>
+      <ul class="story-legend">
+        {% for it in section['items'] %}<li data-reveal style="--i:{{ loop.index0 % 6 }}"><i class="c{{ loop.index }}"></i><span><b>{{ it.value }}%</b> {{ it.label }}</span></li>{% endfor %}
+      </ul>
+    </div>
+    {% if ns.src %}<p class="story-src story-src--after">Source: {{ ns.src }}</p>{% endif %}
+    {% else %}
+    <ul class="story-nums">
+      {% for it in section['items'] %}
+      <li data-reveal style="--i:{{ loop.index0 % 6 }}">
+        <p class="story-num"><span data-count="{{ it.value }}">{{ it.value | inr }}</span>{% if it.unit %}<small>{{ it.unit }}</small>{% endif %}</p>
+        <p class="story-num__label">{{ it.label }}</p>
+        {% if it.source %}<p class="story-src">Source: {{ it.source }}</p>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </div>
+</section>

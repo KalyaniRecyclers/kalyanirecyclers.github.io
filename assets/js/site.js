@@ -11,7 +11,7 @@
 
   // header: transparent over hero, solid after scrolling; mobile menu
   const header = document.querySelector('.site-header');
-  const hasHero = !!document.querySelector('.hero');
+  const hasHero = !!document.querySelector('.hero, .story-banner--cover');
   if (header) {
     const toggle = header.querySelector('.nav-toggle');
     toggle && toggle.addEventListener('click', () => {
@@ -122,6 +122,7 @@
       label();
       isCalm() ? stopSlides() : startSlides();
       if (isCalm()) heroImgs.forEach(i => { i.style.translate = ''; });
+      document.dispatchEvent(new Event('calmchange'));
     });
   }
 
@@ -162,6 +163,38 @@
     c.addEventListener('touchend', () => setTimeout(() => { hold = false; }, 4000), { passive: true });
     if ('IntersectionObserver' in window) new IntersectionObserver(es => { visible = es[0].isIntersecting; }).observe(c);
     setInterval(() => { if (auto && !hold && visible && !document.hidden && !isCalm()) go(1); }, 3200);
+  });
+
+  // photo stories: the pinned photo follows the card in the middle of the screen; a scene's video plays only then
+  $$('[data-scenes]').forEach(sc => {
+    const pics = $$('.story-scene', sc), steps = $$('.story-step', sc), vids = pics.map(p => p.querySelector('video'));
+    let on = 0, seen = false;
+    vids.forEach(v => {
+      if (!v) return;
+      const shape = () => v.classList.toggle('is-wide', v.videoWidth > v.videoHeight);
+      v.readyState >= 1 ? shape() : v.addEventListener('loadedmetadata', shape, { once: true });
+    });
+    // the video file is only requested once this section is within a screen of the viewport
+    const load = () => vids.forEach(v => { if (v && !v.getAttribute('src')) { v.preload = 'metadata'; v.src = v.dataset.src; } });
+    const sync = () => vids.forEach((v, i) => {
+      if (!v) return;
+      if (i === on && seen && !isCalm() && !document.hidden) v.play().catch(() => {}); else v.pause();
+    });
+    const set = i => {
+      if (i < 0) return;
+      on = i;
+      pics.forEach((p, n) => p.classList.toggle('is-active', n === i));
+      steps.forEach((s, n) => s.classList.toggle('is-on', n === i));
+      sync();
+    };
+    if ('IntersectionObserver' in window) {
+      const mid = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) set(steps.indexOf(e.target)); }),
+        { rootMargin: '-45% 0px -45% 0px' });
+      steps.forEach(s => mid.observe(s));
+      new IntersectionObserver(es => { seen = es[0].isIntersecting; if (seen) load(); sync(); }, { rootMargin: '100% 0px' }).observe(sc);
+    } else { steps.forEach(s => s.classList.add('is-on')); load(); }
+    document.addEventListener('visibilitychange', sync);
+    document.addEventListener('calmchange', sync);
   });
 
   // lightbox on native <dialog>

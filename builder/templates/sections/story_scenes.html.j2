@@ -1,0 +1,37 @@
+{% import "macros.j2" as m %}
+<section class="story-scenes story-tone--{{ section.tone or 'dark' }}" data-scenes>
+  {% if section.eyebrow or section.heading or section.text %}
+  <div class="container">
+    <div class="story-intro" data-reveal>
+      {% if section.eyebrow %}<p class="eyebrow">{{ section.eyebrow }}</p>{% endif %}
+      {% if section.heading %}<h2>{{ section.heading }}</h2>{% endif %}
+      {% if section.text %}<p class="lead">{{ section.text }}</p>{% endif %}
+    </div>
+  </div>
+  {% endif %}
+  <div class="story-stage">
+    <div class="story-pin">
+      {% for it in section['items'] %}
+      {% set side = it.side or ('left' if loop.index0 is even else 'right') %}
+      <figure class="story-scene{% if loop.first %} is-active{% endif %}" data-card="{{ side }}">
+        {{ m.img(it.image, it.alt, "100vw", false, true) }}
+        {% if it.video %}<video muted loop playsinline preload="none" data-src="{{ it.video }}" aria-hidden="true" tabindex="-1"></video>{% endif %}
+        {% if it.credit %}<figcaption class="story-credit">{{ it.credit }}</figcaption>{% endif %}
+      </figure>
+      {% endfor %}
+    </div>
+    <ol class="story-steps">
+      {% for it in section['items'] %}
+      {% set side = it.side or ('left' if loop.index0 is even else 'right') %}
+      <li class="story-step story-step--{{ side }}">
+        <article class="story-card">
+          {% if it.kicker %}<p class="story-kicker">{{ it.kicker }}</p>{% endif %}
+          <h3>{{ it.heading }}</h3>
+          {% if it.text %}<p>{{ it.text }}</p>{% endif %}
+          {% if it.stat %}<p class="story-stat"><b>{{ it.stat }}</b>{% if it.stat_label %}<span>{{ it.stat_label }}</span>{% endif %}</p>{% endif %}
+        </article>
+      </li>
+      {% endfor %}
+    </ol>
+  </div>
+</section>

@@ -1,0 +1,35 @@
+{% import "macros.j2" as m %}
+{% macro deb(cls, d) -%}
+<span class="deb {{ cls }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"><path d="{{ d }}"/></svg></span>
+{%- endmacro %}
+{% set st = section.style or "chapter" %}
+<section class="story-banner story-banner--{{ st }} story-tone--{{ section.tone or 'dark' }}">
+  {% if section.image %}<div class="story-banner__media">{{ m.img(section.image, section.alt, "100vw", st == "cover", st != "cover") }}</div>{% endif %}
+  {% if st == "cover" %}
+  <div class="story-debris" aria-hidden="true">
+    {{ deb("d1", "M10 2.5h4v2.2l1.6 2.6c.3.5.4 1 .4 1.5V20a1.8 1.8 0 0 1-1.8 1.8H9.8A1.8 1.8 0 0 1 8 20V8.8c0-.5.1-1 .4-1.5L10 4.7zM8 12h8") }}
+    {{ deb("d2", "M5 5h14l-1.8 15.5a1.5 1.5 0 0 1-1.5 1.3H8.3a1.5 1.5 0 0 1-1.5-1.3zM4 5h16M7 9h10") }}
+    {{ deb("d3", "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10z") }}
+    {{ deb("d4", "M5.5 8h13l1.2 12.5a1.3 1.3 0 0 1-1.3 1.4H5.6a1.3 1.3 0 0 1-1.3-1.4zM8.5 8V6.5a3.5 3.5 0 0 1 7 0V8") }}
+    {{ deb("d5", "M16.5 2.5 12 15.5l-4.5 1.2M16.5 2.5l1.6.5") }}
+    {{ deb("d6", "M8 3v6a2.5 2.5 0 0 0 5 0V3M10.5 3v18M5 3v6") }}
+  </div>
+  {% endif %}
+  <div class="container story-banner__body"{% if st != "cover" %} data-reveal{% endif %}>
+    {% if section.eyebrow %}<p class="eyebrow">{{ section.eyebrow }}</p>{% endif %}
+    {% if st == "cover" %}
+    <h1 class="story-title">{% for w in section.heading.split(" ") %}<span class="w" style="--w:{{ loop.index0 }}">{{ w }}</span> {% if w.endswith(".") and not loop.last %}<br>{% endif %}{% endfor %}</h1>
+    {% if section.text %}<p class="story-banner__text">{{ section.text }}</p>{% endif %}
+    {% elif st == "quote" %}
+    <blockquote class="story-quote">
+      <p>{% for w in section.heading.split(" ") %}<span class="w" style="--w:{{ loop.index0 }}">{{ w }}</span> {% endfor %}</p>
+      {% if section.text %}<footer class="story-quote__by">{{ section.text }}</footer>{% endif %}
+    </blockquote>
+    {% else %}
+    <h2 class="story-title"><span>{{ section.heading }}</span></h2>
+    {% if section.text %}<p class="story-banner__text">{{ section.text }}</p>{% endif %}
+    {% endif %}
+  </div>
+  {% if st == "cover" %}<span class="story-hint" aria-hidden="true"><i></i>Scroll</span>{% endif %}
+  {% if section.credit %}<p class="story-credit">{{ section.credit }}</p>{% endif %}
+</section>

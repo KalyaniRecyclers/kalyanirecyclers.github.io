@@ -316,17 +316,276 @@
     "about": {
       "path": "/kalyani-recyclers/",
       "title": "About Us | Kalyani Recyclers",
-      "description": "Our mission, what we recycle, why choose Kalyani Recyclers, and our certificates.",
+      "description": "Our country, our land, our people: why plastic waste is harming India, and how Kalyani Recyclers turns it into pavers, kerbs and bricks, together with you.",
       "sections": [
         {
           "id": "s1",
-          "type": "page_header",
+          "type": "story_banner",
           "visible": true,
-          "heading": "About Us",
-          "lead": ""
+          "style": "cover",
+          "tone": "dark",
+          "eyebrow": "About Kalyani Recyclers",
+          "heading": "Our country. Our land. Our people.",
+          "text": "Everything we throw “away” lands on someone's land. Together, we can turn it into a brighter future.",
+          "image": "story-cover",
+          "alt": "A vast mound of city waste on the horizon beyond a flooded field, under a dark monsoon sky",
+          "credit": "Photo: Biswarup Ganguly, CC BY 3.0"
         },
         {
           "id": "s2",
+          "type": "story_stats",
+          "visible": true,
+          "style": "numbers",
+          "tone": "dark",
+          "eyebrow": "The problem",
+          "heading": "Plastic is wrapping our world",
+          "text": "We use it for minutes. It stays on our land for generations.",
+          "items": [
+            {
+              "value": 353,
+              "unit": "million tonnes",
+              "label": "of plastic waste made across the world in 2019, more than double the year 2000",
+              "source": "OECD, Global Plastics Outlook, 2022"
+            },
+            {
+              "value": 9,
+              "unit": "%",
+              "label": "of that waste was actually recycled",
+              "source": "OECD, Global Plastics Outlook, 2022"
+            },
+            {
+              "value": 93,
+              "unit": "lakh tonnes",
+              "label": "of plastic pollution released in India every year, nearly a fifth of the world's total",
+              "source": "Cottom, Cook and Velis, Nature, 2024"
+            }
+          ]
+        },
+        {
+          "id": "s3",
+          "type": "story_stats",
+          "visible": true,
+          "style": "squares",
+          "tone": "dark",
+          "eyebrow": "Where it all goes",
+          "heading": "Out of every 100 kg of plastic waste",
+          "text": "This is what happens to it, across the world.",
+          "items": [
+            {
+              "value": 9,
+              "label": "is recycled",
+              "source": "OECD, Global Plastics Outlook, 2022 (2019 data, rounded)"
+            },
+            {
+              "value": 19,
+              "label": "is burned in incinerators",
+              "source": ""
+            },
+            {
+              "value": 50,
+              "label": "is buried in landfill",
+              "source": ""
+            },
+            {
+              "value": 22,
+              "label": "is dumped in the open, burned in open pits or leaks into the environment",
+              "source": ""
+            }
+          ]
+        },
+        {
+          "id": "s4",
+          "type": "story_banner",
+          "visible": true,
+          "style": "chapter",
+          "tone": "dark",
+          "eyebrow": "Our land",
+          "heading": "Our land is paying the price",
+          "text": "Not in faraway places. Here, in the fields, lakes and streets we call home.",
+          "image": "story-chapter",
+          "alt": "Plastic bottles, bags and scraps floating on dark water",
+          "credit": "Photo: PxHere, CC0"
+        },
+        {
+          "id": "s5",
+          "type": "story_scenes",
+          "visible": true,
+          "tone": "dark",
+          "eyebrow": "What it does",
+          "heading": "What “away” really looks like",
+          "text": "",
+          "items": [
+            {
+              "image": "story-cattle",
+              "alt": "Cattle and Greater Adjutant storks on a mountain of waste at the Guwahati dump",
+              "kicker": "Our animals",
+              "side": "left",
+              "heading": "Mountains of waste, and who feeds on them",
+              "text": "On rubbish mountains like this one in Guwahati, cattle and storks search for food among plastic. Landfill is where almost half of the world's plastic waste ends up.",
+              "stat": "Almost 50%",
+              "stat_label": "of the world's plastic waste goes to landfill",
+              "credit": "Photo: Mike Prince, CC BY 2.0"
+            },
+            {
+              "image": "story-burning",
+              "alt": "Thick black smoke rising from burning waste beside a green field",
+              "kicker": "Our air",
+              "side": "right",
+              "heading": "Smoke that we all breathe",
+              "text": "Where waste is not collected, it is burned. Black smoke from burning plastic carries toxic fumes into the air of our towns and villages.",
+              "stat": "57%",
+              "stat_label": "of the world's plastic pollution comes from burning waste in the open",
+              "credit": "Photo: Mike Prince, CC BY 2.0"
+            },
+            {
+              "image": "story-lake",
+              "alt": "A cow standing beside a heap of plastic wrappers on the bank of a lake",
+              "kicker": "Our lakes and rivers",
+              "side": "right",
+              "heading": "From the roadside to the water",
+              "text": "Wind and rain carry what is dropped on the ground into drains, lakes and rivers. Cattle graze beside it and families live beside it.",
+              "stat": "6.1 million tonnes",
+              "stat_label": "of plastic waste leaked into rivers, lakes and the ocean in 2019",
+              "credit": "Photo: Biswarup Ganguly, CC BY 3.0"
+            },
+            {
+              "image": "story-beach",
+              "alt": "Plastic bottles and a light bulb lying on a sandy beach",
+              "kicker": "Our coasts",
+              "side": "left",
+              "heading": "What the tide brings back",
+              "text": "Rivers carry plastic to the sea, and the sea gives it back to our shores. It never truly goes away; it only breaks into smaller pieces.",
+              "stat": "30 million tonnes",
+              "stat_label": "of plastic waste already lies in the world's seas and oceans",
+              "credit": "Photo: epSos.de, CC BY 2.0"
+            },
+            {
+              "image": "story-micro",
+              "alt": "Tiny pieces of microplastic resting on a fingertip",
+              "kicker": "Our bodies",
+              "side": "right",
+              "heading": "Smaller than we can see, closer than we think",
+              "text": "Plastic breaks into tiny particles that reach our food and water. Scientists have now found them in human blood.",
+              "stat": "Nearly 8 in 10",
+              "stat_label": "of 22 healthy volunteers had plastic particles in their blood (a small study)",
+              "credit": "Photo: European Commission, Lukasz Kobus, CC BY 4.0"
+            }
+          ]
+        },
+        {
+          "id": "s6",
+          "type": "story_banner",
+          "visible": true,
+          "style": "quote",
+          "tone": "dark",
+          "eyebrow": "",
+          "heading": "When we throw anything away, it must go somewhere.",
+          "text": "Kalyani Recyclers",
+          "image": "story-quote",
+          "alt": "A crushed plastic cup and bottle lying among dry leaves",
+          "credit": "Photo: Zubeda03, CC0"
+        },
+        {
+          "id": "s7",
+          "type": "story_banner",
+          "visible": true,
+          "style": "chapter",
+          "tone": "green",
+          "eyebrow": "The turn",
+          "heading": "But we can turn it around, together",
+          "text": "Kalyani Recyclers takes the industrial plastic waste that others burn or bury, and gives it a second life.",
+          "image": "hero-laying",
+          "alt": "Workers laying recycled pavers on a large yard",
+          "credit": ""
+        },
+        {
+          "id": "s8",
+          "type": "story_scenes",
+          "visible": true,
+          "tone": "green",
+          "eyebrow": "How we fight back",
+          "heading": "From waste to work for our people",
+          "text": "",
+          "items": [
+            {
+              "image": "story-industrial",
+              "alt": "Shredded multicoloured plastic packaging waste on a conveyor at a recycling plant in India",
+              "kicker": "Step 1 · Collect",
+              "side": "right",
+              "heading": "The waste nobody else wants",
+              "text": "Factories send us their end-of-life plastic and industrial waste, the scrap that was headed for incineration, landfill or unsafe disposal. We take it in.",
+              "stat": "20 kinds",
+              "stat_label": "of industrial waste we recycle, from foundry sand to cellulose acetate",
+              "credit": "Photo: BOWML, CC0"
+            },
+            {
+              "image": "ess-enn-2",
+              "alt": "Recycled pavers being laid in a factory yard",
+              "kicker": "Step 2 · Reshape",
+              "side": "right",
+              "heading": "Waste becomes pavers, kerbs and bricks",
+              "text": "We reshape it into eco pavers, tiles, kerbs, grass pavers and poly bricks. Poly bricks save sand, cement and water in compound walls, classrooms and roads.",
+              "stat": "60 tons",
+              "stat_label": "load-bearing, for a single Eco Paver",
+              "credit": ""
+            },
+            {
+              "image": "hero-laying",
+              "alt": "Workers laying recycled pavers on a large yard",
+              "kicker": "Step 3 · Lay",
+              "side": "left",
+              "heading": "Laid where our people live and work",
+              "text": "Car parks, lanes, factory yards and footpaths: our products are already part of everyday life, from Chikkaballapur to Coimbatore.",
+              "stat": "70,805 kg",
+              "stat_label": "of plastic given a second life in just four projects",
+              "credit": "",
+              "video": "/assets/video/laying-pavers.mp4"
+            },
+            {
+              "image": "hero-parking",
+              "alt": "Car park with recycled pavers and green kerbs",
+              "kicker": "Step 4 · Last",
+              "side": "right",
+              "heading": "Built to last, and recyclable again",
+              "text": "Our products are strong, light, termite-proof and cost-effective. And they can be recycled again, so the circle never has to end.",
+              "stat": "",
+              "stat_label": "",
+              "credit": ""
+            }
+          ]
+        },
+        {
+          "id": "s9",
+          "type": "story_stats",
+          "visible": true,
+          "style": "numbers",
+          "tone": "green",
+          "eyebrow": "Our people are already doing it",
+          "heading": "Together, we are already making a difference",
+          "text": "Companies, workers and communities across our country are choosing a second life for plastic.",
+          "items": [
+            {
+              "value": 70805,
+              "unit": "kg",
+              "label": "of plastic given a second life in four projects",
+              "source": ""
+            },
+            {
+              "value": 20,
+              "unit": "kinds",
+              "label": "of industrial waste recycled",
+              "source": ""
+            },
+            {
+              "value": 25,
+              "unit": "companies",
+              "label": "recycling with us: our Recycling Heroes",
+              "source": ""
+            }
+          ]
+        },
+        {
+          "id": "s10",
           "type": "text_image",
           "visible": true,
           "eyebrow": "Mission",
@@ -342,7 +601,7 @@
           "flip": false
         },
         {
-          "id": "s3",
+          "id": "s11",
           "type": "bullets",
           "visible": true,
           "style": "chips",
@@ -372,7 +631,7 @@
           ]
         },
         {
-          "id": "s4",
+          "id": "s12",
           "type": "bullets",
           "visible": true,
           "style": "cards",
@@ -386,7 +645,7 @@
           ]
         },
         {
-          "id": "s5",
+          "id": "s13",
           "type": "documents",
           "visible": true,
           "eyebrow": "Certificates",
@@ -415,7 +674,7 @@
           ]
         },
         {
-          "id": "s6",
+          "id": "s14",
           "type": "gallery_grid",
           "visible": true,
           "heading": "",
@@ -429,6 +688,33 @@
               "alt": "Kalyani stall with sample bricks and display boards"
             }
           ]
+        },
+        {
+          "id": "s15",
+          "type": "cta",
+          "visible": true,
+          "heading": "To make a brighter future, together.",
+          "text": "Our country, our land, our people deserve better than a landfill. Bring us your plastic waste and we will give it a second life.",
+          "buttons": [
+            {
+              "label": "Request a call back",
+              "url": "/contact-five/#callback",
+              "style": "accent"
+            },
+            {
+              "label": "See our projects",
+              "url": "/laying-photos/",
+              "style": "ghost"
+            }
+          ]
+        },
+        {
+          "id": "s16",
+          "type": "richtext",
+          "visible": true,
+          "eyebrow": "Sources and credits",
+          "heading": "Where the facts and photos come from",
+          "body": "**Facts**\n\n- OECD, [Global Plastics Outlook](https://www.oecd.org/en/about/news/press-releases/2022/02/plastic-pollution-is-growing-relentlessly-as-waste-management-and-recycling-fall-short.html) (2022): 353 million tonnes of plastic waste in 2019; 9% recycled, 19% incinerated, about 50% landfilled, 22% dumped, burned in the open or leaked; 6.1 million tonnes leaked into rivers, lakes and the ocean; 30 million tonnes already in the seas and oceans.\n- Cottom, Cook and Velis, [A local-to-global emissions inventory of macroplastic pollution](https://doi.org/10.1038/s41586-024-07758-6), Nature 633 (2024): about 57% of plastic pollution comes from open burning, and India is the largest emitter, nearly a fifth of the world's total (reported as about 9.3 million tonnes a year).\n- Leslie and others, [Discovery and quantification of plastic particle pollution in human blood](https://doi.org/10.1016/j.envint.2022.107199), Environment International 163 (2022), a small study of 22 volunteers; see also the [VU Amsterdam announcement](https://vu.nl/en/news/2022/microplastics-found-in-human-bloodstream).\n- Plastic given a second life, kinds of waste and Recycling Heroes: Kalyani Recyclers' own records.\n\n**Photos** (cropped and resized for this page)\n\n- “City Garbage Dump - Dhapa - Kolkata 2010-08-06 7017” by Biswarup Ganguly, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0), via [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:City_Garbage_Dump_-_Dhapa_-_Kolkata_2010-08-06_7017.JPG)\n- “Ocean garbage pollution” by Unknown / PxHere, [CC0](http://creativecommons.org/publicdomain/zero/1.0/deed.en), via [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Ocean_garbage_pollution.jpg)\n- “Uchafu wa plastiki kwenye mitaro” by Zubeda03, [CC0](http://creativecommons.org/publicdomain/zero/1.0/deed.en), via [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Uchafu_wa_plastiki_kwenye_mitaro.jpg)\n- “Greater Adjutants at Guwahati Rubbish Dump (42722518620)” by Mike Prince from Bangalore, India, [CC BY 2.0](https://creativecommons.org/licenses/by/2.0), via [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Greater_Adjutants_at_Guwahati_Rubbish_Dump_(42722518620).jpg)\n- “Burning Rubbish at Rampura Lake (30668115225)” by Mike Prince from Bangalore, India, [CC BY 2.0](https://creativecommons.org/licenses/by/2.0), via [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Burning_Rubbish_at_Rampura_Lake_(30668115225).jpg)\n- “Dumped Garbage At Southern Edge - Santragachi Jheel - Howrah 2017-12-25 5641” by Biswarup Ganguly, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0), via [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Dumped_Garbage_At_Southern_Edge_-_Santragachi_Jheel_-_Howrah_2017-12-25_5641.JPG)\n- “Water Pollution with Trash Disposal of Waste at the Garbage Beach” by epSos.de, [CC BY 2.0](https://creativecommons.org/licenses/by/2.0), via [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Water_Pollution_with_Trash_Disposal_of_Waste_at_the_Garbage_Beach.jpg)\n- “Microplastics - P061337-107607” by European Commission (Lukasz Kobus), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0), via [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Microplastics_-_P061337-107607.jpg)\n- “Industrial Plastic Waste Recycling in India” by BOWML, [CC0](http://creativecommons.org/publicdomain/zero/1.0/deed.en), via [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Industrial_Plastic_Waste_Recycling_in_India.jpg)\n- Photos of our own projects: Kalyani Recyclers.\n"
         }
       ]
     },
