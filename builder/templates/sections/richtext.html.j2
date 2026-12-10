@@ -1,0 +1,7 @@
+{% import "macros.j2" as m %}
+<section class="section {{ tone }}">
+  <div class="container">
+    {{ m.head(section) }}
+    <div class="prose" data-reveal>{{ section.body | md | safe }}</div>
+  </div>
+</section>

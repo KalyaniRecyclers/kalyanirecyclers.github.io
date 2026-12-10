@@ -1,7 +1,9 @@
 {% macro img(stem, alt, sizes="100vw", priority=false, lazy=true) -%}
 {%- if stem not in images %}{{ fail("unknown image: " ~ stem) }}{% endif -%}
 {%- set m = images[stem] -%}
+{%- if m.url -%}<img src="{{ m.url }}" width="{{ m.w }}" height="{{ m.h }}" alt="{{ alt }}"{% if priority %} fetchpriority="high"{% endif %}{% if lazy %} loading="lazy" decoding="async"{% endif %} referrerpolicy="no-referrer">{%- else -%}
 <img src="/assets/img/{{ stem }}-{{ m.v[-1] }}.webp" srcset="{% for w in m.v %}/assets/img/{{ stem }}-{{ w }}.webp {{ w }}w{% if not loop.last %}, {% endif %}{% endfor %}" sizes="{{ sizes }}" width="{{ m.w }}" height="{{ m.h }}" alt="{{ alt }}"{% if priority %} fetchpriority="high"{% endif %}{% if lazy %} loading="lazy" decoding="async"{% endif %}>
+{%- endif -%}
 {%- endmacro %}
 
 {% macro head(section) -%}

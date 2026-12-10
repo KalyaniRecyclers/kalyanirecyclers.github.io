@@ -1,0 +1,10 @@
+{% import "macros.j2" as m %}
+<section class="section {{ tone }}">
+  <div class="container">
+    {{ m.head(section) }}
+    <div class="embed" data-reveal style="--ratio:{{ section.ratio or '16 / 9' }}">
+      <iframe src="{{ section.url }}" title="{{ section.title or section.heading or 'Embedded content' }}" loading="lazy" allowfullscreen referrerpolicy="no-referrer"></iframe>
+    </div>
+    {% if section.caption %}<p class="meta">{{ section.caption }}</p>{% endif %}
+  </div>
+</section>

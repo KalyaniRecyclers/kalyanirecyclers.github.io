@@ -5,7 +5,7 @@
     <div class="gallery">
       {% for g in section['items'] %}
       {% set r = images[g.image].w / images[g.image].h %}
-      <a{% if r < 0.85 %} class="tall"{% elif r > 2.4 %} class="wide"{% endif %} data-reveal style="--i:{{ loop.index0 % 4 }}" href="/assets/img/{{ g.image }}-{{ images[g.image].v[-1] }}.webp">{{ m.img(g.image, g.alt, "(min-width:960px) 260px, 50vw", false, loop.index > 4) }}</a>
+      <a{% if r < 0.85 %} class="tall"{% elif r > 2.4 %} class="wide"{% endif %} data-reveal style="--i:{{ loop.index0 % 4 }}" href="{{ full(g.image) }}">{{ m.img(g.image, g.alt, "(min-width:960px) 260px, 50vw", false, loop.index > 4) }}</a>
       {% endfor %}
     </div>
   </div>

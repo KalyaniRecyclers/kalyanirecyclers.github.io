@@ -1,14 +1,17 @@
 {% import "macros.j2" as m %}
 {% set h = "h3" if section.heading else "h2" %}
+{% set shown = (projects | selectattr("status", "equalto", "upcoming") | list) if section.show == "upcoming" else (projects | rejectattr("status", "equalto", "upcoming") | list) %}
+{% if shown %}
 <section class="section {{ tone }}">
   <div class="container">
     {{ m.head(section) }}
     <div class="grid">
-      {% for p in projects %}
+      {% for p in shown %}
       <article class="card" data-reveal style="--i:{{ loop.index0 % 6 }}">
-        <div class="card__media">{{ m.img(p.photos[0].image, p.photos[0].alt, "(min-width:960px) 25vw, (min-width:600px) 33vw, 100vw", false, loop.index > 2) }}</div>
+        {% if p.photos %}<div class="card__media">{{ m.img(p.photos[0].image, p.photos[0].alt, "(min-width:960px) 25vw, (min-width:600px) 33vw, 100vw", false, loop.index > 2) }}</div>{% endif %}
         <div class="card__body">
-          {% if p.category %}<span class="tag">{{ p.category }}</span>{% endif %}
+          {% if p.status == "upcoming" %}<span class="tag tag--soon">Coming soon{% if p.expected %} &middot; {{ p.expected }}{% endif %}</span>
+          {% elif p.category %}<span class="tag">{{ p.category }}</span>{% endif %}
           <{{ h }}><a class="stretched" href="/projects/{{ p.slug }}/">{{ p.title }}</a></{{ h }}>
           {% if p.location %}<p class="meta">{{ p.location }}</p>{% endif %}
           <p>{{ p.summary }}</p>
@@ -18,3 +21,4 @@
     </div>
   </div>
 </section>
+{% endif %}

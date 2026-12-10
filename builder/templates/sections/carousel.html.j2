@@ -5,9 +5,12 @@
     <div class="carousel" data-carousel data-reveal role="region" aria-roledescription="carousel" aria-label="{{ section.label or section.heading or 'Carousel' }}">
       <div class="carousel__track" tabindex="0" aria-live="off">
         {% for i in section['items'] %}
-        <div class="carousel__slide" role="group" aria-roledescription="slide" aria-label="{{ loop.index }} of {{ loop.length }}">
-          <span class="mono" aria-hidden="true">{{ i | initials }}</span>
-          <p>{{ i }}</p>
+        {% set name = i if i is string else i.name %}
+        {% set photo = i.image if i is not string else "" %}
+        <div class="carousel__slide{% if photo %} carousel__slide--photo{% endif %}" role="group" aria-roledescription="slide" aria-label="{{ loop.index }} of {{ loop.length }}">
+          {% if photo %}<div class="carousel__photo">{{ m.img(photo, i.alt or name, "232px") }}</div>
+          {% else %}<span class="mono" aria-hidden="true">{{ name | initials }}</span>{% endif %}
+          <p>{{ name }}</p>
         </div>
         {% endfor %}
       </div>
