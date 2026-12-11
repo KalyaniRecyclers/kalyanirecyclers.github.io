@@ -63,6 +63,8 @@
 .qd-zone input:not([type=color]){width:4.2em}
 .qd-zone .qd-row{margin:0}
 .qd-mixline{font-size:.88rem;color:var(--green-900);margin:0 0 var(--s1);overflow-wrap:anywhere}
+/* --- brick dialog: Make it interlock --- */
+.qd-repair{border-top:1px solid var(--line);margin-top:var(--s1);padding-top:4px}
 @media(max-width:959px){
   .qd-main{grid-template-columns:1fr}
   .qd-stage{position:relative;top:0;height:64vh}

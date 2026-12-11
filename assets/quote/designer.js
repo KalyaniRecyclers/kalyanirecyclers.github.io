@@ -5,7 +5,7 @@ import { PRESET_TYPES, presetShape, bbox, perimeter, polyArea, normalize, rect, 
 import { estimate, mixSummary, DEFAULT_BASELINE, rupees } from './estimate.js';
 import { fillMix, sharedFootprint, MOTIFS } from './mix.js';
 import { manualResult, brickRing, chooseGhost, pick, turnBy, norm360 } from './place.js';
-import { solve } from './tiler.js';
+import { solve, repair, MAX_VERTS } from './tiler.js';
 import { fmtLen, fmtArea, toField, unitName, parseLen } from './units.js';
 
 const $ = id => document.getElementById(id);
@@ -562,9 +562,11 @@ dlgSet.addEventListener('close', () => {
 const bd = { pts: [], drag: -1 }, svg = $('qd-brick-svg'), dlgBrick = $('qd-dlg-brick');
 const sy = y => 400 - y;
 function bdDraw() {
+  if (bd.rep && bd.rep !== JSON.stringify(bd.pts)) repairUi('off');   // any edit of the dots withdraws the repair offer
   let h = '';
   for (let g = 50; g < 400; g += 50) h += `<path d="M${g} 0V400M0 ${g}H400" stroke="#dde5d8" stroke-width=".6"/>`;
   h += `<polygon points="${bd.pts.map(p => p[0] + ',' + sy(p[1])).join(' ')}" fill="${esc($('qd-brick-color').value)}" fill-opacity=".6" stroke="#14401f" stroke-width="1.5"/>`;
+  if (bd.proposal) h += `<polygon points="${bd.proposal.map(p => p[0] + ',' + sy(p[1])).join(' ')}" fill="#1565c0" fill-opacity=".22" stroke="#1565c0" stroke-width="2" stroke-dasharray="6 4"/>`;   // 'Make it interlock' preview
   bd.pts.forEach((p, i) => { h += `<circle data-i="${i}" cx="${p[0]}" cy="${sy(p[1])}" r="7" fill="#fff" stroke="#c62828" stroke-width="2"/>`; });
   svg.innerHTML = h;
   const b = bd.pts.length ? bbox(bd.pts) : { w: 0, h: 0 }, bad = bd.pts.length < 3 || selfIntersects(bd.pts);
@@ -609,11 +611,38 @@ $('qd-brick-save').addEventListener('click', () => {
     outline: normalize(bd.pts), height: h, color: $('qd-brick-color').value };
   // ponytail: solved on the main thread (budget 2 s, usually under 150 ms); move to a Worker if it ever janks
   const sol = solve(t.outline); t.cells = sol.cells; t.cellMsg = sol.message;
+  if (!sol.cells.length && bd.pts.length <= MAX_VERTS && !bd.rep) return repairUi('offer', sol.message + ' Press Make it interlock to look for a nearby shape that does, or save it as drawn.');   // first press only; the second saves as drawn
   S.types.push(t); fill().types = [t.id]; fill().mix = 'none';
   if (sol.cells.length) { fill().mode = 'tessellate'; fill().cell = 0; }
   else toast(sol.message || 'This shape has no interlock.');
   dlgBrick.close(); renderTypes(); syncBrickFields(); save(); recompute();
 });
+
+/* ===== BEGIN "Make it interlock" (gap Q1b). tiler.js repair() does the work; this block is only the dialog wiring. =====
+   When Save finds no tiling the dialog stays open and offers the repair; repair() only PROPOSES a shape (dashed blue). The visitor
+   accepts it (it replaces the dots; they still press Save) or keeps theirs. Nothing changes the user's shape without that click. */
+function repairUi(state, msg = '') { // state: 'off' | 'offer' | 'preview' | 'done'
+  bd.rep = state === 'off' ? null : JSON.stringify(bd.pts);
+  if (state !== 'preview') bd.proposal = null;
+  $('qd-repair').hidden = state === 'off'; $('qd-repair-msg').textContent = msg;
+  $('qd-repair-go').hidden = state !== 'offer';
+  $('qd-repair-ok').hidden = $('qd-repair-no').hidden = state !== 'preview';
+  $('qd-brick-save').disabled = state === 'preview';
+  $('qd-brick-save').textContent = state === 'offer' ? 'Save as drawn' : 'Save brick';
+  bdDraw();
+}
+$('qd-repair-go').addEventListener('click', () => {
+  // ponytail: runs on the main thread (a few hundred ms, hard stop 1.5 s); move to a Worker if it ever janks
+  const r = repair(bd.pts, { budget: 1500, grid: 5, maxSize: 400, skipCheck: true }), a = bd.pts;
+  if (!r.ok || !r.changed) return repairUi('offer', r.message || 'No nearby shape that interlocks was found.');
+  const pc = (x, y) => { const d = Math.round((x / y - 1) * 100); return (d > 0 ? '+' : '') + d + '%'; }, b0 = bbox(a), b1 = bbox(r.outline);
+  bd.proposal = r.outline;
+  repairUi('preview', `The blue dashed shape interlocks. Compared with yours: area ${pc(polyArea(r.outline), polyArea(a))}, width ${pc(b1.w, b0.w)}, height ${pc(b1.h, b0.h)}. Use it, or keep yours.`);
+});
+$('qd-repair-ok').addEventListener('click', () => { bd.pts = bd.proposal.map(p => p.slice()); repairUi('done', 'Your shape now interlocks. Press Save brick.'); });
+$('qd-repair-no').addEventListener('click', () => repairUi('offer', 'Kept as you drew it. You can save it as drawn.'));
+dlgBrick.addEventListener('close', () => repairUi('off'));
+/* ===== END "Make it interlock" ===== */
 
 /* ---------- tutorial ---------- */
 const STEPS = [
