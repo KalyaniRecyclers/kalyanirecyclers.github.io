@@ -8,6 +8,7 @@ import { manualResult, brickRing, chooseGhost, pick, turnBy, norm360, offFloorIn
 import { addRoom, roomId, deriveWalls, buildSurfaces, openingRing, fitHoles, explodeOffsets, standingPlace, wallOutline, OPENINGS } from './building.js';
 import { solve, repair, MAX_VERTS } from './tiler.js';
 import { okRing, newFill, freshFill, wrap, normalizeDesign } from './design.js';
+import { DEFAULT_CATALOGUE, parseCatalogue, applyCatalogue, allowedOn, fixWallFill, describeFix } from './catalogue.js';
 import { fmtLen, fmtArea, toField, unitName, parseLen } from './units.js';
 import './requestdialog.js';
 
@@ -39,6 +40,10 @@ function load() {   // the draft saved in this browser (not in embed mode: see t
   try { return EMBED ? null : normalizeDesign(JSON.parse(localStorage.getItem(KEY))); } catch { return null; }
 }
 let S = load() || fresh();
+let CAT = DEFAULT_CATALOGUE;   // brick catalogue rules: standard bricks and the wall blacklist (the server may replace it, see the catalogue block)
+applyCatalogue(S.types, CAT);
+const okHere = t => allowedOn(t, S.surface.kind, CAT);   // may this brick be used on the surface being edited?
+const NOT_FOR_WALLS = ' (Not for walls)';
 const save = () => { if (readonly) return; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* private window: fine */ } };
 const typeFor = s => S.types.find(t => t.id === s.fill.types[0]) || S.types[0];
 const typeOf = () => typeFor(S.surface);
@@ -343,7 +348,7 @@ function renderTypes() { // the standard brick first, then the made-to-order one
   const sel = $('qd-type'); sel.innerHTML = '';
   for (const [label, std] of [['Standard (in stock)', true], ['Made to order', false]]) {
     const g = document.createElement('optgroup'); g.label = label;
-    for (const t of S.types) if (isStandard(t) === std) { const o = document.createElement('option'); o.value = t.id; o.textContent = t.name; g.appendChild(o); }
+    for (const t of S.types) if (isStandard(t) === std) { const o = document.createElement('option'); o.value = t.id; o.disabled = !okHere(t); o.textContent = t.name + (o.disabled ? NOT_FOR_WALLS : ''); g.appendChild(o); }
     if (g.children.length) sel.appendChild(g);
   }
   sel.value = typeOf().id;
@@ -367,7 +372,7 @@ function syncBrickFields() {
     solved && (f.mode === 'tessellate' || f.mode === 'pattern') ? 'These bricks interlock with each other. Pick another choice to change how they fit together.' :
     f.mode === 'tessellate' && rectLike ? 'Plain rectangles interlock as running bond. Try the hexagon or the I-shaped brick.' :
     `Brick size ${fmtLen(b.w, U(), false)} x ${fmtLen(b.h, U(), false)} x ${fmtLen(t.height, U(), false)}`;
-  renderMix();
+  renderMix(); renderWallWarn();
 }
 
 const KINDS = { floor: 'Floor', wall: 'Wall', roof: 'Roof' };
@@ -442,6 +447,7 @@ function recompute() {
   const sf0 = S.surface;
   invalid = isBuilding() ? S.building.rooms.some(r => !okRing(r.outline) || selfIntersects(r.outline)) : !okRing(sf0.outline) || selfIntersects(sf0.outline);
   if (!invalid) syncDerived();
+  enforceWalls();
   const sf = S.surface, ids = new Set(S.surfaces.map(s => s.id));
   for (const id of [...results.keys()]) if (!ids.has(id)) results.delete(id);
   for (const s of S.surfaces) resultOf(s);
@@ -460,6 +466,7 @@ function shapeChanged(structural) {
 }
 function everythingChanged() {
   if (isBuilding() && !invalid) syncDerived();
+  enforceWalls();
   syncModeUI(); syncUnitLabels(); renderTypes(); syncBrickFields(); renderDots(); syncShapeFields(); buildLabels(); renderBuildingUI(); save(); recompute(); dirty = true;
 }
 
@@ -595,11 +602,11 @@ $('qd-cell').addEventListener('change', e => { fill().cell = +e.target.value || 
 
 /* ---------- mixing bricks: zones, patches, patterns ---------- */
 const mixOf = () => fill().mix || 'none';
-const siblings = t => S.types.filter(x => x.id !== t.id && sharedFootprint([t, x]));
+const siblings = t => S.types.filter(x => x.id !== t.id && okHere(x) && sharedFootprint([t, x]));
 const MODES = [['repeat', 'Grid'], ['bond', 'Running bond'], ['tessellate', 'Tessellate'], ['herringbone', 'Herringbone'], ['basketweave', 'Basket weave']];
 const modeOf = f => (f.mode === 'pattern' ? f.pattern : f.mode);
 const setMode = (f, v) => { if (v === 'herringbone' || v === 'basketweave') { f.mode = 'pattern'; f.pattern = v; } else f.mode = v; };
-const typeOpts = sel => S.types.map(t => `<option value="${esc(t.id)}"${t.id === sel ? ' selected' : ''}>${esc(t.name)}</option>`).join('');
+const typeOpts = sel => S.types.map(t => `<option value="${esc(t.id)}"${t.id === sel ? ' selected' : ''}${okHere(t) ? '' : ' disabled'}>${esc(t.name)}${okHere(t) ? '' : NOT_FOR_WALLS}</option>`).join('');
 const gapOf = t => (t.gap != null ? t.gap : fill().spacing);
 const SHARED_GAP = 'In patches and patterns all bricks share the first brick grid, so its gap is used.';
 function typeRows(list, parts) { // colour, name, parts (patches only) and own gap for each brick in the mix
@@ -750,7 +757,7 @@ $('qd-request').addEventListener('click', () => {
 });
 $('qd-reset').addEventListener('click', () => {
   if (!confirm('Start again with a plain rectangle? Your changes will be lost.')) return;
-  place.off(); S = fresh(); editZone = editHole = null; drawWall = null; topView = false; bview = prevView = 'plan'; explodeK = explodeT = 0; results.clear();
+  place.off(); S = fresh(); applyCatalogue(S.types, CAT); editZone = editHole = null; drawWall = null; topView = false; bview = prevView = 'plan'; explodeK = explodeT = 0; results.clear();
   everythingChanged(); frame();
 });
 const dlgSet = $('qd-dlg-settings');
@@ -890,6 +897,41 @@ dlgTut.addEventListener('close', () => { if (dlgTut.returnValue === 'yes') showS
 try {
   if (!EMBED && !localStorage.getItem('quoteTut')) { localStorage.setItem('quoteTut', '1'); setTimeout(() => dlgTut.showModal(), 500); }
 } catch { /* storage blocked: skip the first-visit prompt, the Tutorial button still works */ }
+
+/* ===== BEGIN catalogue rules (standard bricks, wall blacklist). catalogue.js holds the logic and is tested in Node. =====
+   The page asks the server for the catalogue (no prices in it); if that fails the built-in rules stay. A wall that uses a brick
+   that is not for walls is fixed here, with a notice in the panel and a toast, never silently. */
+let wallNote = null;   // {id, text}: what was changed on that wall, shown while it is the surface being edited
+function enforceWalls() {
+  if (readonly) return;   // a design that is only being shown (hologram, customer view) is drawn exactly as it was sent
+  const order = [...S.types].sort((a, b) => isStandard(b) - isStandard(a)), names = Object.fromEntries(S.types.map(t => [t.id, t.name]));
+  let any = false;
+  for (const s of S.surfaces) {
+    const r = fixWallFill(s, order, CAT);
+    if (!r.changed) continue;
+    any = true; Object.assign(s.fill, r.fill);
+    let undoable = false;
+    if (r.dropManual.length) {
+      if (s.id === S.active && place.removeManual) undoable = place.removeManual(r.dropManual);   // one undo step
+      else s.manual = s.manual.filter((m, i) => !r.dropManual.includes(i));
+    }
+    wallNote = { id: s.id, text: describeFix(r, names) + (undoable ? ' Undo brings the bricks back.' : '') };
+    toast(wallNote.text);
+  }
+  if (any) { save(); renderTypes(); renderWallWarn(); }
+}
+function renderWallWarn() {
+  if (wallNote && wallNote.id !== S.active) wallNote = null;
+  const w = $('qd-wall-warn'); w.hidden = !wallNote; w.textContent = wallNote ? wallNote.text : '';
+}
+if (window.CALLBACK_URL && !EMBED) {
+  fetch(window.CALLBACK_URL + '?action=baseline').then(r => r.json()).then(j => {
+    const c = parseCatalogue(j && j.baseline);
+    if (!c.fromServer) return;
+    CAT = c; applyCatalogue(S.types, CAT); everythingChanged();
+  }).catch(() => { /* offline or not published yet: the built-in rules stay */ });
+}
+/* ===== END catalogue rules ===== */
 
 /* ===== BEGIN wall and building modes (Q4). building.js holds the maths (derived walls, placement, exploded view) and is tested in Node. =====
    Wall mode: one wall standing in 3D, edited in its own vertical plane, with openings (doors and windows) as holes.
@@ -1250,6 +1292,7 @@ function initPlaceMode(ctx) {
 
   return { // called from recompute(): redraw the hand-placed bricks (only in manual mode), and leave place mode if the mode was changed elsewhere
     isOn: () => on,
+    removeManual(idx) { const m = ctx.S().surface.manual; return !!(m && isManual() && hist.remove(m, idx)); },   // catalogue rules: drop bricks, one undo step
     off() { if (on) setOn(false); },
     build() {
       ctx.clear(group);
