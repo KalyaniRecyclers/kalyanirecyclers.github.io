@@ -121,7 +121,7 @@
             <option value="none">No, one kind of brick</option>
             <option value="zones">Zones: draw areas, each with its own brick</option>
             <option value="patches">Patches: clusters of other bricks, by ratio</option>
-            <option value="pattern">Pattern: flowers, herringbone, a different row</option>
+            <option value="pattern">Pattern: flowers, herringbone, a different row, a border</option>
           </select>
         </label>
         <div id="qd-mix-ui" hidden>
@@ -135,6 +135,7 @@
           <div id="qd-mix-pattern" hidden>
             <label class="qd-field">Pattern <select id="qd-motif"></select></label>
             <label class="qd-field" id="qd-motif-n-wrap">Every how many rows? <input id="qd-motif-n" inputmode="numeric" size="3"></label>
+            <label class="qd-field" id="qd-ring-n-wrap">Border width, in bricks <input id="qd-ring-n" inputmode="numeric" size="3"></label>
             <label class="qd-field" id="qd-accent-wrap">Second brick (same shape as the first) <select id="qd-accent"></select></label>
             <div id="qd-pat-rows"></div>
           </div>
@@ -201,14 +202,14 @@
 
 <script type="importmap">{"imports":{
   "three":"/assets/vendor/three.module.min.js",
-  "/assets/quote/geom.js":"/assets/quote/geom.js?v=7032abd5",
+  "/assets/quote/geom.js":"/assets/quote/geom.js?v=66aab33e",
   "/assets/quote/units.js":"/assets/quote/units.js?v=81e43071",
   "/assets/quote/estimate.js":"/assets/quote/estimate.js?v=ba543461",
   "/assets/quote/tiler.js":"/assets/quote/tiler.js?v=4d4c8be6",
-  "/assets/quote/mix.js":"/assets/quote/mix.js?v=6a97f8c1",
+  "/assets/quote/mix.js":"/assets/quote/mix.js?v=d4b97c25",
   "/assets/quote/place.js":"/assets/quote/place.js?v=4e652f37"
 }}</script>
-<script type="module" src="/assets/quote/designer.js?v=31d2ba26"></script></div>
+<script type="module" src="/assets/quote/designer.js?v=54a804f6"></script></div>
 </main>
 
 <footer class="site-footer">

@@ -30,6 +30,7 @@ function normFill(d) {
   if (!Number.isFinite(f.seed)) f.seed = 1;
   if (!MOTIFS.some(m => m.id === f.motif)) f.motif = 'flower';
   if (!(f.motifN >= 2)) f.motifN = 4;
+  if (!(f.ringN >= 1 && f.ringN <= 20)) f.ringN = 1; f.ringN = Math.round(f.ringN);   // border width (pattern 'ring'), in bricks
   f.zones = (Array.isArray(f.zones) ? f.zones : []).filter(z => z && Array.isArray(z.outline) && z.outline.length >= 3 && z.outline.every(okPt) && z.fill && has((z.fill.types || [])[0]));
   d.surface.manual = (Array.isArray(d.surface.manual) ? d.surface.manual : []).filter(m => m && has(m.type) && [m.x, m.y, m.rot].every(Number.isFinite));   // hand-placed bricks (manual mode)
   return d;
@@ -428,7 +429,7 @@ function renderMix() {
   const man = f.mode === 'manual';   // manual mode: you place every brick, so the mix choices are hidden
   $('qd-mix').value = mix; $('qd-mix').closest('label').hidden = man; $('qd-mix-ui').hidden = mix === 'none' || man;
   for (const k of ['patches', 'pattern', 'zones']) $('qd-mix-' + k).hidden = mix !== k;
-  $('qd-mode-wrap').hidden = mix === 'pattern' && f.motif !== 'course' && !man;
+  $('qd-mode-wrap').hidden = mix === 'pattern' && f.motif !== 'course' && f.motif !== 'ring' && !man;
   if (mix === 'patches') {
     $('qd-mix-rows').innerHTML = typeRows([main, ...sib], true);
     $('qd-seed').hidden = sib.length === 0;
@@ -436,6 +437,7 @@ function renderMix() {
     const acc = S.types.find(t => t.id === f.types[1]) || sib[0];
     $('qd-motif').innerHTML = MOTIFS.map(m => `<option value="${m.id}"${m.id === f.motif ? ' selected' : ''}>${esc(m.name)}</option>`).join('');
     $('qd-motif-n-wrap').hidden = f.motif !== 'course'; $('qd-motif-n').value = f.motifN;
+    $('qd-ring-n-wrap').hidden = f.motif !== 'ring'; $('qd-ring-n').value = f.ringN;
     $('qd-accent').innerHTML = sib.map(t => `<option value="${esc(t.id)}"${acc && t.id === acc.id ? ' selected' : ''}>${esc(t.name)}</option>`).join('');
     $('qd-accent-wrap').hidden = sib.length === 0;
     $('qd-pat-rows').innerHTML = typeRows(acc ? [main, acc] : [main], false);
@@ -461,6 +463,7 @@ function renderMixNote() { // why a mix did not apply, shown under the mix contr
   else if (n === 'footprint') msg = 'These bricks are different shapes, so they cannot share one grid. Use zones instead.';
   else if (n === 'motif') msg = 'This pattern needs ' + (MOTIFS.find(m => m.id === fill().motif) || {}).needs + '. Pick another pattern.';
   else if (mix === 'patches' && result && Object.keys(result.counts).length < 2) msg = 'Give at least two bricks some parts to see patches.';
+  else if (mix === 'pattern' && fill().motif === 'ring' && result && !result.tooMany && result.layers.length && Object.keys(result.counts).length < 2) msg = 'The border does not show: the floor is too small for a border that wide, or it is all border. Try a narrower border.';
   else if (mix === 'pattern' && result && !result.tooMany && result.layers.length && Object.keys(result.counts).length < 2) msg = 'This pattern cannot be laid with this brick and gap, so only the first brick shows. Basket weave needs a brick twice as long as it is wide, joint included.';
   w.hidden = !msg; w.textContent = msg;
   $('qd-mix-zonebtn').hidden = !(msg && mix !== 'zones');
@@ -533,6 +536,7 @@ for (const id of ['qd-mix-rows', 'qd-pat-rows']) { $(id).addEventListener('chang
 $('qd-seed').addEventListener('click', () => { fill().seed = (fill().seed | 0) + 1; save(); recompute(); });
 $('qd-motif').addEventListener('change', e => { fill().motif = e.target.value; renderMix(); save(); recompute(); });
 $('qd-motif-n').addEventListener('change', e => { const n = Math.round(+e.target.value); if (n >= 2 && n <= 50) fill().motifN = n; else toast('Use a number from 2 to 50'); renderMix(); save(); recompute(); });
+$('qd-ring-n').addEventListener('change', e => { const n = Math.round(+e.target.value); if (n >= 1 && n <= 20) fill().ringN = n; else toast('Use a number from 1 to 20'); renderMix(); save(); recompute(); });
 $('qd-accent').addEventListener('change', e => { fill().types = [typeOf().id, e.target.value]; renderMix(); save(); recompute(); });
 
 /* ---------- toolbar + settings ---------- */
