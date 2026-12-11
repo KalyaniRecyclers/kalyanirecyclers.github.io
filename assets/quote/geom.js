@@ -86,7 +86,13 @@ export function layout(type, fill) {
     const kx = (w + s) / w, ky = type.lattice.uniform ? kx : (h + s) / h, { a, b } = type.lattice;
     return { a: [a[0] * kx, a[1] * ky], b: [b[0] * kx, b[1] * ky], bricks: [base] };
   }
-  // custom shapes lay on their bounding box (ponytail: no automatic interlock search for freehand shapes)
+  if ((fill.mode === 'tessellate' || fill.mode === 'pattern') && type.cells?.length) {
+    // a cell found by tiler.js; the joint spreads the bricks apart in proportion to their position in the cell
+    const c = type.cells[Math.min(fill.cell | 0, type.cells.length - 1)], kx = (w + s) / w, ky = (h + s) / h;
+    return { a: [c.a[0] * kx, c.a[1] * ky], b: [c.b[0] * kx, c.b[1] * ky],
+      bricks: c.bricks.map(r => { const q = bbox(r); return translate(r, q.x0 * (kx - 1), q.y0 * (ky - 1)); }) };
+  }
+  // custom shapes without a solved cell lay on their bounding box
   return { a: [w + s, 0], b: fill.mode === 'bond' ? [(w + s) / 2, h + s] : [0, h + s], bricks: [base] };
 }
 

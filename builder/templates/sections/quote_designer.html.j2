@@ -63,6 +63,9 @@
             <option value="pattern">Pattern</option>
           </select>
         </label>
+        <label class="qd-field" id="qd-cell-wrap" hidden>Interlock choice
+          <select id="qd-cell"></select>
+        </label>
         <label class="qd-field" id="qd-pattern-wrap" hidden>Pattern
           <select id="qd-pattern"><option value="herringbone">Herringbone</option><option value="basketweave">Basket weave</option></select>
         </label>
@@ -129,6 +132,7 @@
   "three":"/assets/vendor/three.module.min.js",
   "/assets/quote/geom.js":"{{ asset('/assets/quote/geom.js') }}",
   "/assets/quote/units.js":"{{ asset('/assets/quote/units.js') }}",
-  "/assets/quote/estimate.js":"{{ asset('/assets/quote/estimate.js') }}"
+  "/assets/quote/estimate.js":"{{ asset('/assets/quote/estimate.js') }}",
+  "/assets/quote/tiler.js":"{{ asset('/assets/quote/tiler.js') }}"
 }}</script>
 <script type="module" src="{{ asset('/assets/quote/designer.js') }}"></script>

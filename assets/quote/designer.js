@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from '../vendor/OrbitControls.js';
 import { PRESET_TYPES, fillSurface, presetShape, bbox, perimeter, polyArea, normalize, rect, selfIntersects } from './geom.js';
 import { estimate, DEFAULT_BASELINE, rupees } from './estimate.js';
+import { solve } from './tiler.js';
 import { fmtLen, fmtArea, toField, unitName, parseLen } from './units.js';
 
 const $ = id => document.getElementById(id);
@@ -210,11 +211,16 @@ function syncBrickFields() {
   $('qd-spacing').value = toField(f.spacing, U(), false);
   $('qd-angle').value = f.angle;
   $('qd-mode').value = f.mode; $('qd-pattern').value = f.pattern;
-  $('qd-pattern-wrap').hidden = f.mode !== 'pattern';
+  const cells = t.cells || [], solved = cells.length > 0;
+  $('qd-pattern-wrap').hidden = f.mode !== 'pattern' || solved;
+  $('qd-cell-wrap').hidden = !solved || (f.mode !== 'tessellate' && f.mode !== 'pattern');
+  $('qd-cell').innerHTML = cells.map((c, i) => `<option value="${i}">${esc(c.name)}</option>`).join('');
+  $('qd-cell').value = Math.min(f.cell | 0, Math.max(0, cells.length - 1));
   const b = bbox(t.outline), rectLike = t.outline.length === 4;
   $('qd-lay-note').textContent =
-    f.mode === 'pattern' && !rectLike ? 'Patterns need a rectangular brick. This one is laid as running bond.' :
-    f.mode === 'tessellate' && !t.lattice && !rectLike ? 'Your own shapes are laid on a straight grid, so check the gaps.' :
+    f.mode === 'pattern' && !rectLike && !solved ? 'Patterns need a rectangular brick. This one is laid as running bond.' :
+    f.mode === 'tessellate' && !t.lattice && !rectLike && !solved ? (t.cellMsg || 'This shape has no interlock, so it is laid on a straight grid. Check the gaps.') :
+    solved && (f.mode === 'tessellate' || f.mode === 'pattern') ? 'These bricks interlock with each other. Pick another choice to change how they fit together.' :
     f.mode === 'tessellate' && rectLike ? 'Plain rectangles interlock as running bond. Try the hexagon or the I-shaped brick.' :
     `Brick size ${fmtLen(b.w, U(), false)} x ${fmtLen(b.h, U(), false)} x ${fmtLen(t.height, U(), false)}`;
 }
@@ -369,6 +375,7 @@ $('qd-angle').addEventListener('change', e => {
 });
 $('qd-mode').addEventListener('change', e => { fill().mode = e.target.value; syncBrickFields(); save(); recompute(); });
 $('qd-pattern').addEventListener('change', e => { fill().pattern = e.target.value; save(); recompute(); });
+$('qd-cell').addEventListener('change', e => { fill().cell = +e.target.value || 0; save(); recompute(); });
 
 /* ---------- toolbar + settings ---------- */
 $('qd-edit').addEventListener('click', e => {
@@ -442,7 +449,11 @@ $('qd-brick-save').addEventListener('click', () => {
   if (!h || h < 10 || h > 300) { warn.hidden = false; warn.textContent = 'Thickness must be between 10 and 300 mm.'; return; }
   const t = { id: 'c' + Date.now().toString(36), name: $('qd-brick-name').value.trim().slice(0, 40) || 'My brick',
     outline: normalize(bd.pts), height: h, color: $('qd-brick-color').value };
+  // ponytail: solved on the main thread (budget 2 s, usually under 150 ms); move to a Worker if it ever janks
+  const sol = solve(t.outline); t.cells = sol.cells; t.cellMsg = sol.message;
   S.types.push(t); fill().types = [t.id];
+  if (sol.cells.length) { fill().mode = 'tessellate'; fill().cell = 0; }
+  else toast(sol.message || 'This shape has no interlock.');
   dlgBrick.close(); renderTypes(); syncBrickFields(); save(); recompute();
 });
 
