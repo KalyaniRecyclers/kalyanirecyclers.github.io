@@ -315,7 +315,7 @@ function updateLabels() {
   });
   const b = bbox(o), s = toScreen([b.x0 + b.w / 2, b.y0 + b.h / 2], top()), hideArea = invalid || derivedWall() || (isBuilding() && bview === 'house');
   areaLabel.style.left = s[0] + 'px'; areaLabel.style.top = s[1] + 'px';
-  areaLabel.textContent = hideArea ? '' : fmtArea(polyArea(o), U()); areaLabel.hidden = hideArea;
+  areaLabel.textContent = hideArea ? '' : fmtArea(polyArea(o, o === S.surface.outline ? S.surface.holes : []), U()); areaLabel.hidden = hideArea;
   const rooms = planFlat() ? S.building.rooms : [];   // blueprint: every room is named on the plan
   while (roomEls.length < rooms.length) { const d = document.createElement('div'); d.className = 'qd-label qd-label--room'; labelBox.appendChild(d); roomEls.push(d); }
   roomEls.forEach((d, i) => {
@@ -402,7 +402,7 @@ const KINDS = { floor: 'Floor', wall: 'Wall', roof: 'Roof' };
 function updateSummary() {
   const sf = S.surface, o = ol(), b = isBuilding(), wallMode = !b && sf.kind === 'wall', bb = bbox(o), cur = results.get(sf.id);
   const area = cur ? (cur.res && cur.res.areaMm2 != null ? cur.res.areaMm2 : cur.area) : polyArea(o, sf.holes);
-  $('qd-shape-sum').textContent = invalid ? '' : wallMode ? `Wall ${fmtLen(bb.w, U())} long, ${fmtLen(bb.h, U())} high. Area ${fmtArea(area, U())} without the openings.` :
+  $('qd-shape-sum').textContent = invalid ? '' : wallMode ? `Wall ${fmtLen(bb.w, U())} long, ${fmtLen(bb.h, U())} high. Area ${fmtArea(area, U())}, doors and windows taken off.` :
     `${b ? KINDS[sf.kind] || 'Floor' : 'Floor'} area ${fmtArea(polyArea(o, sf.kind === 'floor' || sf.kind === 'roof' ? [] : sf.holes), U())}. Edges add up to ${fmtLen(perimeter(o), U())}.`;
   $('qd-shape-warn').hidden = !invalid;
   const sums = { floor: 0, wall: 0, roof: 0 };
