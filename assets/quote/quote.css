@@ -96,3 +96,11 @@
 .qd-err:empty{display:none}
 .qd-hp{position:absolute!important;left:-10000px;top:auto;width:1px;height:1px;overflow:hidden}
 #qd-req-send:disabled{opacity:.55;cursor:not-allowed}
+
+/* Embed mode (?embed=1): only the 3D canvas, for the desktop app's hologram and the customer quote view. Hidden here, so nothing flashes. */
+html.qd-embed,html.qd-embed body{background:transparent;margin:0;overflow:hidden}
+html.qd-embed :is(.skip,.progress,.site-header,.site-footer,.page-header,.qd-bar,.qd-side,.qd-labels,.qd-hint,.qd-toast,.qd-tip,.qd-dlg,noscript){display:none!important}
+html.qd-embed .qd{background:transparent;padding:0}
+html.qd-embed .qd-main{display:block;max-width:none;padding:0}
+html.qd-embed .qd-stage{position:fixed;inset:0;height:auto;min-height:0;border-radius:0;background:transparent;box-shadow:none}
+html.qd-embed .qd-stage canvas{cursor:grab}

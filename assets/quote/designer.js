@@ -5,8 +5,9 @@ import { PRESET_TYPES, isStandard, presetShape, bbox, perimeter, polyArea, norma
 import { mixSummary } from './estimate.js';
 import { fillMix, sharedFootprint, MOTIFS } from './mix.js';
 import { manualResult, brickRing, chooseGhost, pick, turnBy, norm360, offFloorIndices, makeHistory } from './place.js';
-import { addRoom, roomId, deriveWalls, buildSurfaces, openingRing, fitHoles, explodeOffsets, migrate, standingPlace, wallOutline, OPENINGS } from './building.js';
+import { addRoom, roomId, deriveWalls, buildSurfaces, openingRing, fitHoles, explodeOffsets, standingPlace, wallOutline, OPENINGS } from './building.js';
 import { solve, repair, MAX_VERTS } from './tiler.js';
+import { okRing, newFill, freshFill, wrap, normalizeDesign } from './design.js';
 import { fmtLen, fmtArea, toField, unitName, parseLen } from './units.js';
 import './requestdialog.js';
 
@@ -16,60 +17,29 @@ const clone = o => JSON.parse(JSON.stringify(o));
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const snap = (v, g = 10) => Math.round(v / g) * g;
 
+/* ===== BEGIN embed / read-only renderer, part 1 (Q6 hologram). Part 2 (window.QuoteApp) is at the end of this file. =====
+   ?embed=1 shows only the 3D canvas (the page CSS hides everything else) and waits for QuoteApp.load(design). ?holo=1 draws it as a
+   translucent cyan hologram on a transparent background. Read-only means: nothing is edited, nothing is written to localStorage
+   (so the visitor's own saved draft is never touched), no tutorial prompt. */
+const QP = new URLSearchParams(location.search), EMBED = QP.get('embed') === '1';
+let readonly = EMBED;                                              // QuoteApp.load turns this on for any design it draws
+let look = EMBED && QP.get('holo') === '1' ? 'holo' : 'normal';    // 'holo' | 'normal' (the brick material)
+let blank = EMBED;                                                 // embed: draw nothing until a design is loaded
+/* ===== END embed / read-only renderer, part 1 ===== */
+
 /* ---------- state (saved in this browser so a refresh does not lose the design) ---------- */
 // design = { units, mode: floor|wall|building, types, surfaces:[{id, kind, name, outline, holes, fill, manual, place?}], active, building:{rooms, walls, wallHeight, roof}, stash }
 // S.surface (not saved) is the surface being edited. In building mode the surfaces are derived from the rooms (building.js) and the
 // visitor's edits to them (fill, holes, manual) are kept. `stash` keeps the surfaces of the modes that are not shown.
 const KEY = 'quoteDraft1';
-const okPt = p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite);
-const okRing = r => Array.isArray(r) && r.length >= 3 && r.every(okPt);
-const newFill = (mode = 'repeat', spacing = 5) => ({ mode, types: ['paver'], spacing, angle: 0, pattern: 'herringbone', mix: 'none', ratio: {}, seed: 1, zones: [], motif: 'flower', motifN: 4 });
-const freshFill = kind => (kind === 'wall' ? newFill('bond', 10) : newFill());
 const floorSurface = () => ({ id: 'floor', name: 'Floor', kind: 'floor', outline: presetShape('rect', 4000, 3000), holes: [], fill: newFill() });
 const wallSurface = () => ({ id: 'wall', name: 'Wall', kind: 'wall', outline: wallOutline(4800, 2400), holes: [], fill: freshFill('wall'), place: standingPlace() });
 const fresh = () => wrap({ units: 'metric', mode: 'floor', types: clone(PRESET_TYPES), surfaces: [floorSurface()], active: 'floor' });
-/** give a loaded or new design the shape the page needs (old one-surface drafts become one floor) */
-function wrap(d) {
-  migrate(d);
-  const b = d.building;
-  b.rooms = b.rooms.filter(r => r && okRing(r.outline)).map((r, i) => ({ ...r, id: roomId(r, i), name: String(r.name || 'Room ' + (i + 1)).slice(0, 40) }));
-  b.walls = b.walls.filter(w => w && okPt(w.a) && okPt(w.b));
-  b.wallHeight = clamp(Math.round(b.wallHeight), 1000, 10000);
-  d.stash = d.stash && typeof d.stash === 'object' ? d.stash : {};
-  for (const k of Object.keys(d.stash)) { const st = d.stash[k]; if (!st || !Array.isArray(st.surfaces) || !st.surfaces.length || !st.surfaces.every(s => s && okRing(s.outline))) delete d.stash[k]; }
-  if (!d.surfaces.some(s => s.id === d.active)) d.active = d.surfaces[0] && d.surfaces[0].id;
-  Object.defineProperty(d, 'surface', { get: () => d.surfaces.find(s => s.id === d.active) || d.surfaces[0], enumerable: false, configurable: true });
-  return d;
-}
-/** old drafts have no mix fields: fill them in, and drop anything that no longer makes sense */
-function normFill(d) {
-  const has = id => d.types.some(t => t.id === id);
-  for (const sf of [...d.surfaces, ...Object.values(d.stash).flatMap(x => x.surfaces)]) {
-    sf.holes = (Array.isArray(sf.holes) ? sf.holes : []).filter(okRing);
-    const f = sf.fill || (sf.fill = freshFill(sf.kind));
-    f.types = (Array.isArray(f.types) ? f.types : []).filter(has); if (!f.types.length) f.types = ['paver'];
-    if (!['none', 'zones', 'patches', 'pattern'].includes(f.mix)) f.mix = 'none';
-    if (!f.ratio || typeof f.ratio !== 'object') f.ratio = {};
-    if (!Number.isFinite(f.seed)) f.seed = 1;
-    if (!MOTIFS.some(m => m.id === f.motif)) f.motif = 'flower';
-    if (!(f.motifN >= 2)) f.motifN = 4;
-    if (!(f.ringN >= 1 && f.ringN <= 20)) f.ringN = 1; f.ringN = Math.round(f.ringN);   // border width (pattern 'ring'), in bricks
-    f.zones = (Array.isArray(f.zones) ? f.zones : []).filter(z => z && okRing(z.outline) && z.fill && has((z.fill.types || [])[0]));
-    sf.manual = (Array.isArray(sf.manual) ? sf.manual : []).filter(m => m && has(m.type) && [m.x, m.y, m.rot].every(Number.isFinite));   // hand-placed bricks (manual mode)
-  }
-  return d;
-}
-function load() {
-  try {
-    const d = JSON.parse(localStorage.getItem(KEY));
-    const list = d && (Array.isArray(d.surfaces) ? d.surfaces : d.surface ? [d.surface] : null);
-    if (!list || !list.length || !Array.isArray(d.types) || !list.every(s => s && okRing(s.outline))) return null;
-    for (const p of PRESET_TYPES) if (!d.types.some(t => t.id === p.id)) d.types.push(clone(p));
-    return normFill(wrap(d));
-  } catch { return null; }
+function load() {   // the draft saved in this browser (not in embed mode: see the read-only block below)
+  try { return EMBED ? null : normalizeDesign(JSON.parse(localStorage.getItem(KEY))); } catch { return null; }
 }
 let S = load() || fresh();
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* private window: fine */ } };
+const save = () => { if (readonly) return; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* private window: fine */ } };
 const typeFor = s => S.types.find(t => t.id === s.fill.types[0]) || S.types[0];
 const typeOf = () => typeFor(S.surface);
 const U = () => S.units;
@@ -92,12 +62,12 @@ const eo = () => {
 };
 /** a wall of a building has its outline set by the rooms; only its zones and openings can be drawn */
 const derivedWall = () => isBuilding() && S.surface.kind === 'wall' && editZone == null && editHole == null;
-const canDots = () => editOn && !derivedWall() && !(isBuilding() && bview === 'house');
+const canDots = () => editOn && !readonly && !derivedWall() && !(isBuilding() && bview === 'house');
 
 /* ---------- 3D scene ---------- */
 const stage = $('qd-stage'), canvas = $('qd-canvas');
 let renderer;
-try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true }); } catch { renderer = null; }
+try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true }); } catch { renderer = null; }
 if (!renderer) {
   stage.insertAdjacentHTML('beforeend', '<p class="qd-hint" style="top:12px;bottom:auto">Your browser could not start the 3D view. You can still use the numbers on the right, or call us.</p>');
 }
@@ -244,9 +214,10 @@ function fillNode(n, s, res) {
     const pg = new THREE.ShapeGeometry(shapeOf(s.outline, s.holes)); pg.rotateX(-Math.PI / 2);
     const pm = new THREE.Mesh(pg, pickMat); pm.position.y = h; pm.userData.sid = s.id; n.group.add(pm); n.pick = pm;
   }
-  if (s.fill.mode === 'manual' && s.id !== S.active) { // the surface being edited draws its hand-placed bricks itself (place.js)
+  if (look === 'holo' && okRing(s.outline)) n.group.add(holoEdges(s, h));
+  if (s.fill.mode === 'manual' && (readonly || s.id !== S.active)) { // the surface being edited draws its hand-placed bricks itself (place.js)
     const ty = typeMap();
-    for (const m of s.manual || []) { const t = ty[m.type]; if (t) n.group.add(new THREE.Mesh(extrude(brickRing(t, m), null, t.height), new THREE.MeshStandardMaterial({ color: t.color, roughness: .85 }))); }
+    for (const m of s.manual || []) { const t = ty[m.type]; if (t) n.group.add(new THREE.Mesh(extrude(brickRing(t, m), null, t.height), bodyMat(t.color))); }
   }
   if (!res || res.tooMany) return;
   let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, one = new THREE.Vector3(1, 1, 1), M = new THREE.Matrix4();
@@ -256,28 +227,28 @@ function fillNode(n, s, res) {
     r.shapes.forEach((shape, k) => {
       const items = r.full.filter(f => f.k === k);
       if (!items.length) return;
-      const mesh = new THREE.InstancedMesh(extrude(shape, null, t.height), brickMat, items.length);
+      const mesh = new THREE.InstancedMesh(extrude(shape, null, t.height), look === 'holo' ? holoMat : brickMat, items.length);
       items.forEach((f, i) => {
         const dx = f.x - cx, dy = f.y - cy;
         M.compose(new THREE.Vector3(cx + dx * cos - dy * sin, 0, -(cy + dx * sin + dy * cos)), q, one);
         mesh.setMatrixAt(i, M);
-        mesh.setColorAt(i, base.clone().offsetHSL(0, 0, (rnd() - .5) * .07));
+        if (look !== 'holo') mesh.setColorAt(i, base.clone().offsetHSL(0, 0, (rnd() - .5) * .07));
       });
       mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       n.group.add(mesh);
     });
-    const cutMat = new THREE.MeshStandardMaterial({ color: base.clone().offsetHSL(0, 0, .08), roughness: .85 });
+    const cutMat = look === 'holo' ? holoMat : new THREE.MeshStandardMaterial({ color: base.clone().offsetHSL(0, 0, .08), roughness: .85 });
     for (const c of r.cut) n.group.add(new THREE.Mesh(extrude(c.ring, c.holes, t.height), cutMat));
   }
 }
 function buildBricks() {
-  place.build();   // Q3: hand-placed bricks (manual mode) live in their own group
+  if (!readonly) place.build();   // Q3: hand-placed bricks (manual mode) live in their own group
   const ids = new Set(S.surfaces.map(s => s.id));
   for (const [id, n] of nodes) if (!ids.has(id)) { clear(n.group); brickGroup.remove(n.group); nodes.delete(id); }
   for (const s of S.surfaces) {
     let n = nodes.get(s.id);
     if (!n) { n = { group: new THREE.Group(), sig: '', pick: null }; n.group.matrixAutoUpdate = false; brickGroup.add(n.group); nodes.set(s.id, n); }
-    const c = results.get(s.id), sig = (c ? c.sig : '') + '|' + cver + '|' + (s.id === S.active ? 'a' : '');
+    const c = results.get(s.id), sig = (c ? c.sig : '') + '|' + cver + '|' + (s.id === S.active ? 'a' : '') + look + readonly;
     if (n.sig !== sig) { n.sig = sig; fillNode(n, s, c && c.res); }
   }
   applyFrames();
@@ -314,7 +285,7 @@ function updateLabels() {
     const t = fmtLen(Math.hypot(q[0] - p[0], q[1] - p[1]), U()); if (d.textContent !== t) d.textContent = t;
     d.hidden = !show;
   });
-  const b = bbox(o), s = toScreen([b.x0 + b.w / 2, b.y0 + b.h / 2], top()), hideArea = invalid || derivedWall() || (isBuilding() && bview === 'house');
+  const b = bbox(o), s = toScreen([b.x0 + b.w / 2, b.y0 + b.h / 2], top()), hideArea = readonly || invalid || derivedWall() || (isBuilding() && bview === 'house');
   areaLabel.style.left = s[0] + 'px'; areaLabel.style.top = s[1] + 'px';
   areaLabel.textContent = hideArea ? '' : fmtArea(polyArea(o, o === S.surface.outline ? S.surface.holes : []), U()); areaLabel.hidden = hideArea;
   const rooms = planFlat() ? S.building.rooms : [];   // blueprint: every room is named on the plan
@@ -333,7 +304,7 @@ const reduced = matchMedia('(prefers-reduced-motion:reduce)').matches;
     const d = explodeT - explodeK, step = reduced ? 1 : 0.05;
     explodeK = Math.abs(d) <= step ? explodeT : explodeK + Math.sign(d) * step; applyFrames();
   }
-  if (dirty && renderer) { dirty = false; camera.updateMatrixWorld(); renderer.render(scene, camera); updateLabels(); }
+  if (dirty && renderer) { dirty = false; camera.updateMatrixWorld(); if (blank) renderer.clear(); else renderer.render(scene, camera); updateLabels(); }
   requestAnimationFrame(tick);
 })();
 
@@ -528,6 +499,7 @@ function nearestEdge(e) {
 }
 let drag = -1, down = null;
 canvas.addEventListener('pointerdown', e => {
+  if (readonly) return;   // the orbit controls still work
   if (e.button === 2) { down = { x: e.clientX, y: e.clientY, right: true }; return; }
   if (e.button !== 0) return;
   const i = canDots() && !drawWall ? pickDot(e) : -1;
@@ -916,7 +888,7 @@ $('qd-help').addEventListener('click', () => showStep(0));
 const dlgTut = $('qd-dlg-tut');
 dlgTut.addEventListener('close', () => { if (dlgTut.returnValue === 'yes') showStep(0); });
 try {
-  if (!localStorage.getItem('quoteTut')) { localStorage.setItem('quoteTut', '1'); setTimeout(() => dlgTut.showModal(), 500); }
+  if (!EMBED && !localStorage.getItem('quoteTut')) { localStorage.setItem('quoteTut', '1'); setTimeout(() => dlgTut.showModal(), 500); }
 } catch { /* storage blocked: skip the first-visit prompt, the Tutorial button still works */ }
 
 /* ===== BEGIN wall and building modes (Q4). building.js holds the maths (derived walls, placement, exploded view) and is tested in Node. =====
@@ -1305,4 +1277,51 @@ const place = initPlaceMode({ THREE, scene: activeFrame, stage, canvas, camera, 
   isEdit: () => editOn, isInvalid: () => invalid, leaveZone: () => { if (editZone != null) setEdit(null); if (editHole != null) setHole(null); }, markDirty: () => { dirty = true; } });
 /* ===== END manual brick place mode ===== */
 
-everythingChanged(); resize(); frame();
+/* ===== BEGIN embed / read-only renderer, part 2: window.QuoteApp (Q6). Reused by the customer quote view (?r=&t=) with material 'normal'. =====
+   QuoteApp.load(design, {readonly = true, material = 'holo' | 'normal'}) draws any saved design (floor, wall or building; the new
+   surfaces[] draft or the old single {surface} one) in its own mode and returns true, or false if the design cannot be drawn.
+   Building designs open as the whole house. It never writes to localStorage while read-only. */
+const holoMat = new THREE.MeshBasicMaterial({ color: 0x35d6ff, transparent: true, opacity: .3, depthWrite: false, blending: THREE.AdditiveBlending }); holoMat.shared = true;
+const holoLine = new THREE.LineBasicMaterial({ color: 0x8cf0ff, transparent: true, opacity: .85 }); holoLine.shared = true;
+const holoGrid = new THREE.GridHelper(30000, 60, 0x1b8fb0, 0x0f4c63); holoGrid.position.y = -2; holoGrid.material.transparent = true; holoGrid.material.opacity = .28; holoGrid.visible = false; scene.add(holoGrid);
+const bodyMat = color => (look === 'holo' ? holoMat : new THREE.MeshStandardMaterial({ color, roughness: .85 }));
+/** the outline of a surface's slab (so walls show their doors and windows) */
+function holoEdges(s, h) {
+  const g = extrude(s.outline, s.holes, h), e = new THREE.EdgesGeometry(g); g.dispose();
+  return new THREE.LineSegments(e, holoLine);
+}
+function applyLook() {
+  const holo = look === 'holo';
+  scene.background = holo ? null : new THREE.Color(0xeef2ea);
+  if (renderer) renderer.setClearColor(0x000000, 0);
+  grid.visible = !holo; holoGrid.visible = holo;
+  activeFrame.visible = !readonly; planGroup.visible = !readonly;   // dots, outlines and the blueprint overlay are editing aids
+  labelBox.hidden = readonly; dirty = true;
+}
+function loadDesign(raw, opts = {}) {
+  const d = normalizeDesign(raw);
+  if (!d) return false;
+  readonly = EMBED || opts.readonly !== false;
+  look = opts.material === 'holo' || opts.material === 'normal' ? opts.material : look;
+  blank = false; editOn = !readonly;
+  place.off(); S = d; editZone = editHole = null; drawWall = null; topView = false;
+  bview = prevView = isBuilding() ? 'house' : 'plan';
+  explodeK = explodeT = 0; results.clear(); gver++; cver++;
+  applyLook(); everythingChanged(); frame();
+  return true;
+}
+const surfaceInfo = s => { const c = results.get(s.id), r = c && c.res; return { id: s.id, name: s.name, kind: s.kind, bricks: r && !r.tooMany ? r.total.full + r.total.cut : 0, areaMm2: c ? c.area : 0 }; };
+window.QuoteApp = {
+  load: loadDesign,
+  /** break the house apart (building designs only) */
+  setExploded(on) { if (!isBuilding()) return false; if (bview !== 'house') setView('house'); explodeT = on ? 1 : 0; syncModeUI(); return true; },
+  /** show one wall, floor or roof by its id (see info().surfaces); focus(null) goes back to the whole house */
+  focus(id) { if (!isBuilding()) return false; if (!id) { setView('house'); return true; } if (!surfOf(id)) return false; selectSurface(id, true); return true; },
+  view(v) { if (!isBuilding() || !['plan', 'house'].includes(v)) return false; setView(v); return true; },
+  info: () => ({ mode: S.mode, units: S.units, readonly, look, webgl: !!renderer, blank, view: bview, exploded: explodeT > 0, active: S.active,
+    surfaces: S.surfaces.map(surfaceInfo), bricks: S.surfaces.reduce((n, x) => n + surfaceInfo(x).bricks, 0) }),
+};
+document.dispatchEvent(new CustomEvent('quoteapp:ready'));
+/* ===== END embed / read-only renderer, part 2 ===== */
+
+applyLook(); everythingChanged(); resize(); frame();
