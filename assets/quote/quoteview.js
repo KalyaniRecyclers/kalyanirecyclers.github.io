@@ -19,6 +19,9 @@ export function parseLink(search) {
   return ok(r) && ok(t) ? { r, t } : null;
 }
 
+/** true when the address has both r and t: the page then shows the customer's quote, never the designer */
+export function wantsQuote(search) { const p = new URLSearchParams(search || ''); return !!p.get('r') && !!p.get('t'); }
+
 const MESSAGES = {
   bad_link: ['This link does not work', 'The link may be incomplete or out of date. Please open it again from your email, or write to us and we will send a new one.'],
   not_ready: ['Your quote is not ready yet', 'We have your request, but the quote has not been sent yet. You will get an email as soon as it is ready.'],
@@ -67,8 +70,12 @@ export function renderBreakdown(m) {
   const h = [];
   const who = m.customerName ? `Hello ${esc(m.customerName)}, here is your quote.` : 'Here is your quote.';
   h.push(`<p class="qv-hello">${who}${m.sentAt ? ` <span class="qv-date">Sent ${esc(date(m.sentAt))}.</span>` : ''}${m.validUntil ? ` <span class="qv-date">Valid until ${esc(date(m.validUntil))}.</span>` : ''}</p>`);
-  if (m.surfaces.length) h.push('<h3>By wall, floor and roof</h3>' + table('qv-surfaces', ['Part', 'Area', 'Bricks', 'Cost'],
-    m.surfaces.map(s => row([`<span class="qv-kind qv-kind-${s.kind}">${esc(KINDS[s.kind] || 'Surface')}</span> ${esc(s.name)}`, s.areaM2 ? esc(s.areaM2.toFixed(1)) + ' m²' : '', esc(s.bricks.toLocaleString('en-IN')), `<strong>${rs(s.total)}</strong>`]))));
+  if (m.surfaces.length) {
+    const area = m.surfaces.some(s => s.areaM2 > 0);   // the server sends no area; the column appears only when it is known
+    const cols = row2 => area ? row2 : row2.filter((_, i) => i !== 1);
+    h.push('<h3>By wall, floor and roof</h3>' + table('qv-surfaces', cols(['Part', 'Area', 'Bricks', 'Cost']),
+      m.surfaces.map(s => row(cols([`${KINDS[s.kind] ? `<span class="qv-kind qv-kind-${s.kind}">${esc(KINDS[s.kind])}</span> ` : ''}${esc(s.name)}`, s.areaM2 ? esc(s.areaM2.toFixed(1)) + ' m²' : '', esc(s.bricks.toLocaleString('en-IN')), `<strong>${rs(s.total)}</strong>`])))));
+  }
   if (m.bricks.length) h.push('<h3>Price per brick</h3>' + table('qv-bricks', ['Brick', 'Quantity', 'Each', 'Amount'],
     m.bricks.map(b => row([esc(b.name), esc(b.qty.toLocaleString('en-IN')), rs(b.unitPrice), rs(b.amount)]))));
   if (m.moulds.length) h.push('<h3>Mould costs (one time, for your own brick shapes)</h3>' + table('qv-moulds', ['Shape', 'Mould'], m.moulds.map(x => row([esc(x.name), rs(x.cost)]))));
@@ -102,4 +109,12 @@ export const quoteUrl = (base, link) => base + (base.includes('?') ? '&' : '?') 
 /** https only, plus loopback http so the smoke test can use a fake GAS */
 export function meetingUrlOk(u) {
   try { const x = new URL(u); return x.protocol === 'https:' || (x.protocol === 'http:' && (x.hostname === '127.0.0.1' || x.hostname === 'localhost')); } catch { return false; }
+}
+
+/** reply to the meeting POST (or the Error from fetch) -> {done:true, already?} or {done:false, title, text, field} */
+export function meetingReply(j) {
+  if (j && typeof j === 'object' && !(j instanceof Error) && j.ok === true) return j.already === true ? { done: true, already: true } : { done: true };
+  const code = j && typeof j === 'object' && !(j instanceof Error) && typeof j.error === 'string' ? j.error : j instanceof Error ? j : 'server';
+  const f = friendlyError(code), field = j && j.error === 'invalid' && j.field === 'phone' ? 'phone' : '';
+  return { done: false, title: f.title, text: field ? 'Please check your phone number, or leave it empty.' : f.text, field };
 }

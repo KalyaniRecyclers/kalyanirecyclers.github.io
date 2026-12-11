@@ -1,4 +1,4 @@
-<script>if(/[?&]embed=1(&|$)/.test(location.search))document.documentElement.classList.add("qd-embed")</script>
+<script>if(/[?&]embed=1(&|$)/.test(location.search))document.documentElement.classList.add("qd-embed");if(/[?&]r=[^&]/.test(location.search)&&/[?&]t=[^&]/.test(location.search)){document.documentElement.classList.add("qvm");var m=document.createElement("meta");m.name="referrer";m.content="no-referrer";document.head.appendChild(m)}</script>
 <section class="page-header">
   <div class="container">
     <div>
@@ -151,6 +151,41 @@
         <button type="button" class="btn btn--accent btn--lg qd-request" id="qd-request">Request a quote</button>
       </div>
     </div>
+    <div class="qv" id="qv">
+      <p class="qv-loading" id="qv-loading" role="status">Loading your quote…</p>
+      <div class="qv-card qv-msg" id="qv-msg" hidden>
+        <h2 id="qv-msg-h"></h2>
+        <p id="qv-msg-p"></p>
+        <p><button type="button" class="qd-btn" id="qv-retry" hidden>Try again</button></p>
+        <p class="qv-contact">Questions? Call {% for p in site.contact.phones %}<a href="tel:{{ p.tel }}">{{ p.display }}</a>{% if not loop.last %} or {% endif %}{% endfor %}{% if site.contact.email %} or write to <a href="mailto:{{ site.contact.email }}">{{ site.contact.email }}</a>{% endif %}.</p>
+      </div>
+      <div id="qv-quote" hidden>
+        <div class="qv-card">
+          <div id="qv-body"></div>
+          <p class="qd-note">This quote was made by a person at Kalyani Recyclers for the design you sent. Prices are in rupees.</p>
+          <p class="qv-3d" id="qv-3d" hidden><button type="button" class="qd-btn" id="qv-explode" aria-pressed="false">Break the house apart</button></p>
+        </div>
+        <div class="qv-card" id="qv-meet">
+          <form id="qv-form" novalidate>
+            <h2>Request a meeting</h2>
+            <p class="qd-note">Tell us what you would like to talk about and when you are free. We will email you to fix a time.</p>
+            <label class="qd-fld">Your message <textarea name="message" id="qv-message" rows="4" maxlength="1000" required aria-describedby="qv-err-message"></textarea></label>
+            <p class="qd-err" id="qv-err-message" role="alert"></p>
+            <label class="qd-fld">When are you free? <input name="preferred" id="qv-preferred" maxlength="300" placeholder="For example: Tuesday or Thursday after 4 pm" required aria-describedby="qv-err-preferred"></label>
+            <p class="qd-err" id="qv-err-preferred" role="alert"></p>
+            <label class="qd-fld">Phone (optional) <input name="phone" id="qv-phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="25" aria-describedby="qv-err-phone"></label>
+            <p class="qd-err" id="qv-err-phone" role="alert"></p>
+            <div class="qd-hp" aria-hidden="true"><label>Leave this empty <input name="website" id="qv-web" tabindex="-1" autocomplete="off"></label></div>
+            <p class="qd-warn" id="qv-form-msg" role="alert" hidden></p>
+            <p class="qd-dlg-actions"><button type="submit" class="qd-btn qd-btn--solid" id="qv-send" disabled>Request a meeting</button></p>
+          </form>
+          <div id="qv-thanks" hidden>
+            <h2>Thank you</h2>
+            <p id="qv-thanks-p">We have your request. We will email you soon to fix a time for the meeting.</p>
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
 </section>
 
@@ -231,6 +266,8 @@
   "/assets/quote/place.js":"{{ asset('/assets/quote/place.js') }}",
   "/assets/quote/building.js":"{{ asset('/assets/quote/building.js') }}",
   "/assets/quote/catalogue.js":"{{ asset('/assets/quote/catalogue.js') }}",
+  "/assets/quote/quoteview.js":"{{ asset('/assets/quote/quoteview.js') }}",
+  "/assets/quote/quotepage.js":"{{ asset('/assets/quote/quotepage.js') }}",
   "/assets/quote/requestform.js":"{{ asset('/assets/quote/requestform.js') }}",
   "/assets/quote/requestdialog.js":"{{ asset('/assets/quote/requestdialog.js') }}",
   "/assets/quote/design.js":"{{ asset('/assets/quote/design.js') }}"

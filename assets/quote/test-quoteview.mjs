@@ -1,6 +1,6 @@
 // Run: node site/assets/quote/test-quoteview.mjs   (fails if the customer quote view model, escaping or meeting validation break)
 import assert from 'node:assert/strict';
-import { parseLink, esc, rs, buildModel, renderBreakdown, buildMeeting, friendlyError, quoteUrl, meetingUrlOk } from './quoteview.js';
+import { parseLink, wantsQuote, meetingReply, esc, rs, buildModel, renderBreakdown, buildMeeting, friendlyError, quoteUrl, meetingUrlOk } from './quoteview.js';
 
 const near = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, `${msg || ''} got ${a}, want ${b} +/- ${tol}`);
 
@@ -97,6 +97,9 @@ assert.ok(dotdot.includes('}{`${1+1}`') || dotdot.includes('`${1+1}`'), 'templat
 const out = renderBreakdown(buildModel(good()));
 for (const s of ['North wall', 'Floor', 'Roof', 'Paver', 'My L', 'Transport', 'Delivery in 3 weeks', '₹45,961', '₹2,050', '5%', '18%']) assert.ok(out.includes(s), 'shows ' + s);
 assert.ok(/Mould/i.test(out), 'mould section');
+assert.ok(!/qv-kind/.test(renderBreakdown(buildModel({ ok: true, quote: { lines: [{ name: 'W', amount: 5 }] } }))), 'no kind chip when the kind is unknown');
+assert.ok(!/<th class="num">Area/.test(renderBreakdown(buildModel({ ok: true, quote: { lines: [{ name: 'W', amount: 5 }] } }))), 'no empty Area column');
+assert.ok(/Area/.test(out) , 'Area column when a line has an area');
 const none = renderBreakdown(buildModel({ ok: true, quote: { lines: [{ name: 'W', amount: 5 }] } }));
 assert.ok(!/Mould/i.test(none), 'no empty mould table');
 assert.ok(!/Discount/i.test(renderBreakdown(buildModel({ ok: true, quote: { subtotal: 100, total: 118, gst: 18 } }))), 'no discount row when zero');
@@ -139,5 +142,22 @@ assert.equal(meetingUrlOk('https://script.google.com/macros/s/ABC/exec'), true);
 assert.equal(meetingUrlOk(''), false); assert.equal(meetingUrlOk(undefined), false); assert.equal(meetingUrlOk('javascript:alert(1)'), false);
 assert.equal(meetingUrlOk('http://127.0.0.1:9000/gas'), true, 'local fake GAS for the smoke test');
 assert.equal(meetingUrlOk('http://evil.example/'), false);
+
+// 10. the page switches to the customer view when BOTH r and t are in the address (even a broken link gets the friendly page, not the designer)
+assert.equal(wantsQuote('?r=R-1&t=abc'), true); assert.equal(wantsQuote('?t=abc&r=R-1&x=1'), true); assert.equal(wantsQuote('?r=<b>&t=x'), true, 'a mangled link still gets the friendly page');
+for (const no of ['', '?r=R-1', '?t=abc', '?embed=1', '?r=&t=', '?r=1', null, undefined, '?xr=1&xt=2']) assert.equal(wantsQuote(no), false, String(no));
+
+// 11. meeting reply -> what the page does next
+assert.deepEqual(meetingReply({ ok: true }), { done: true });
+assert.deepEqual(meetingReply({ ok: true, already: true }), { done: true, already: true });
+let mr = meetingReply({ ok: false, error: 'invalid', field: 'phone' }); assert.equal(mr.done, false); assert.equal(mr.field, 'phone'); assert.match(mr.text, /phone/i);
+mr = meetingReply({ ok: false, error: 'invalid', field: '<script>' }); assert.equal(mr.field, ''); assert.ok(mr.text);
+for (const code of ['bad_link', 'notfound', 'busy', 'server']) { mr = meetingReply({ ok: false, error: code }); assert.equal(mr.done, false); assert.ok(mr.title && mr.text && !mr.text.includes(code), code); }
+for (const junk of [null, undefined, 'x', 5, [], {}, { ok: 'yes' }, { ok: false }]) { mr = meetingReply(junk); assert.equal(mr.done, false, JSON.stringify(junk)); assert.ok(mr.text); }
+assert.equal(meetingReply(new TypeError('Failed to fetch')).done, false); assert.match(meetingReply(new TypeError('Failed to fetch')).text, /connection|internet/i);
+
+// 12. the rendered breakdown has no markup that could carry a token or script, and says money in rupees
+const full = renderBreakdown(buildModel(good()));
+assert.ok(!/<script|javascript:|on\w+=|href=|src=/i.test(full), 'no scripts, links or handlers in the breakdown');
 
 console.log('quoteview tests passed');

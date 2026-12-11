@@ -104,3 +104,30 @@ html.qd-embed .qd{background:transparent;padding:0}
 html.qd-embed .qd-main{display:block;max-width:none;padding:0}
 html.qd-embed .qd-stage{position:fixed;inset:0;height:auto;min-height:0;border-radius:0;background:transparent;box-shadow:none}
 html.qd-embed .qd-stage canvas{cursor:grab}
+
+/* customer quote view (?r=&t=): the 3D design on the left, the staff-made priced quote and the meeting form on the right */
+.qv{display:none}
+html.qvm .qv{display:flex;flex-direction:column;gap:var(--s2);min-width:0}
+html.qvm :is(.qd-bar,.qd-side,.qd-hint,.qd-toast,.qd-tip,.qd-dlg,.page-header .lead){display:none!important}
+html.qvm .qd-main{grid-template-columns:minmax(0,1fr) minmax(0,540px)}
+html.qvm .qd-main.qv-no3d{grid-template-columns:minmax(0,760px);justify-content:center}
+html.qvm .qd-main.qv-no3d .qd-stage{display:none}
+.qv-card{background:var(--white);border-radius:var(--radius);box-shadow:var(--shadow);padding:var(--s3);min-width:0}
+.qv-card h2{margin-top:0}
+.qv-card h3{margin:var(--s2) 0 6px;font-size:1.05rem}
+.qv-loading{margin:0;padding:var(--s3);font-size:1.1rem}
+.qv-hello{margin-top:0}
+.qv-date{display:inline-block;color:var(--muted,#55645a);font-size:.9rem}
+.qv-table{width:100%;border-collapse:collapse;font-size:.95rem}
+.qv-table th,.qv-table td{padding:6px 8px;text-align:left;border-bottom:1px solid var(--line)}
+.qv-table th{font-size:.82rem;text-transform:uppercase;letter-spacing:.03em;color:var(--muted,#55645a)}
+.qv-table .num{text-align:right;white-space:nowrap}
+.qv-totals{margin-top:var(--s2)}
+.qv-totals td:first-child{font-weight:600}
+.qv-total td{font-size:1.2rem;font-weight:700;border-top:2px solid var(--ink);border-bottom:0;padding-top:10px}
+.qv-kind{display:inline-block;padding:1px 8px;border-radius:999px;background:var(--line);font-size:.78rem;margin-right:4px}
+.qv-note{margin:var(--s2) 0 0;padding:10px 12px;border-left:4px solid var(--accent);background:rgba(0,0,0,.03)}
+.qv-contact{font-size:.92rem}
+.qv-card textarea{display:block;width:100%;margin-top:4px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font:inherit;font-weight:400;background:var(--white);color:var(--ink);max-width:100%;resize:vertical}
+#qv-send:disabled{opacity:.55;cursor:not-allowed}
+@media(max-width:960px){html.qvm .qd-main,html.qvm .qd-main.qv-no3d{grid-template-columns:1fr}.qv-table{font-size:.88rem}.qv-table th,.qv-table td{padding:6px 4px}}

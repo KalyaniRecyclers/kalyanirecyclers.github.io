@@ -11,6 +11,8 @@ import { okRing, newFill, freshFill, wrap, normalizeDesign } from './design.js';
 import { DEFAULT_CATALOGUE, parseCatalogue, applyCatalogue, allowedOn, fixWallFill, describeFix } from './catalogue.js';
 import { fmtLen, fmtArea, toField, unitName, parseLen } from './units.js';
 import './requestdialog.js';
+import { wantsQuote } from './quoteview.js';
+import './quotepage.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -22,7 +24,7 @@ const snap = (v, g = 10) => Math.round(v / g) * g;
    ?embed=1 shows only the 3D canvas (the page CSS hides everything else) and waits for QuoteApp.load(design). ?holo=1 draws it as a
    translucent cyan hologram on a transparent background. Read-only means: nothing is edited, nothing is written to localStorage
    (so the visitor's own saved draft is never touched), no tutorial prompt. */
-const QP = new URLSearchParams(location.search), EMBED = QP.get('embed') === '1';
+const QP = new URLSearchParams(location.search), EMBED = QP.get('embed') === '1' || wantsQuote(location.search);   // ?r=&t= (the customer's quote, see quotepage.js) is read-only too
 let readonly = EMBED;                                              // QuoteApp.load turns this on for any design it draws
 let look = EMBED && QP.get('holo') === '1' ? 'holo' : 'normal';    // 'holo' | 'normal' (the brick material)
 let blank = EMBED;                                                 // embed: draw nothing until a design is loaded
