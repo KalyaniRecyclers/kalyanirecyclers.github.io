@@ -40,7 +40,7 @@ const IPAVER = [[0, 0], [50, 0], [50, 20], [150, 20], [150, 0], [200, 0], [200, 
 
 /** Brick presets. `lattice` is how the shape interlocks with itself (vectors a and b, before the joint gap). */
 export const PRESET_TYPES = [
-  { id: 'paver', name: 'Paver 200 x 100', preset: true, outline: rect(0, 0, 200, 100), height: 60, color: '#b4553d' },
+  { id: 'paver', name: 'Paver 200 x 100', preset: true, standard: true, outline: rect(0, 0, 200, 100), height: 60, color: '#b4553d' },
   { id: 'square', name: 'Square 200 x 200', preset: true, outline: rect(0, 0, 200, 200), height: 60, color: '#6b7f8c' },
   { id: 'hex', name: 'Hexagon 200', preset: true, outline: hexRing(200), height: 60, color: '#3f7d4a',
     lattice: { a: [200, 0], b: [100, 1.5 * 200 / Math.sqrt(3)], uniform: true } },
@@ -48,8 +48,9 @@ export const PRESET_TYPES = [
     lattice: { a: [200, 0], b: [100, 80] } },
 ];
 
-/** Only the hourglass-shaped interlocking brick is a standard stock product. Every other brick (the other presets and every shape a visitor designs) is made to order: it needs a new mould. Old saved drafts have no flag, so the id counts too. */
-export const isStandard = t => t.standard === true || t.id === 'ipaver';
+/** The plain paver and the hourglass-shaped interlocking brick are standard stock products. Every other brick (square, hexagon and every shape a visitor designs) is made to order: it needs a new mould.
+ *  Old saved drafts have no flag, so the id counts too; a flag set from the server (catalogue.js) wins over the id. */
+export const isStandard = t => t.standard === true || (t.standard == null && (t.id === 'paver' || t.id === 'ipaver'));
 
 /** Floor outlines by name, rounded to 10 mm. */
 export function presetShape(name, w, h) {
