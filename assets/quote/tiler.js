@@ -248,7 +248,7 @@ export function repair(outline, { budget = 2000, seed = 1, grid = 1, maxSize = I
     let x = G(cx - b.w / 2), y = G(cy - b.h / 2);
     if (Number.isFinite(maxSize)) { x = Math.max(0, Math.min(x, maxSize - b.w)); y = Math.max(0, Math.min(y, maxSize - b.h)); }
     const out = translate(Q, x - b.x0, y - b.y0);
-    if (solve(out, { budget: 800 }).cells.length) return fin(true, true, out);
+    if (solve(out, { budget: Math.max(800, budget / 2) }).cells.length) return fin(true, true, out);   // scales with repair's budget, so a long budget gives a clock-proof answer
   }
   return fin(false, false, outline, 'No nearby shape that interlocks was found. Try a simpler outline, or keep your shape as it is.');
 }
