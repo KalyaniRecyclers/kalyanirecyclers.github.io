@@ -48,7 +48,7 @@
 <p class="lead">Draw the shape, pick the bricks and see a rough price straight away. Happy with it? Send it to us for a proper quote.</p>    </div>
   </div>
 </section>
-<link rel="stylesheet" href="/assets/quote/quote.css?v=aa1cb421">
+<link rel="stylesheet" href="/assets/quote/quote.css?v=25f6c0e3">
 <section class="qd" id="qd" aria-label="Floor designer">
   <noscript><p class="qd-card">The designer needs JavaScript. Please call us instead: <a href="tel:+919819225823">+91 98192 25823</a>, <a href="tel:+919845065810">+91 98450 65810</a>.</p></noscript>
   <div class="qd-bar" role="toolbar" aria-label="Designer tools">
@@ -187,6 +187,10 @@
     <svg id="qd-brick-svg" viewBox="0 0 400 400" role="img" aria-label="Brick outline editor"></svg>
     <p class="qd-sum" id="qd-brick-size"></p>
     <p class="qd-warn" id="qd-brick-warn" hidden></p>
+    <div class="qd-repair" id="qd-repair" hidden>
+      <p class="qd-note" id="qd-repair-msg" role="status"></p>
+      <div class="qd-row"><button type="button" class="qd-chip" id="qd-repair-go">Make it interlock</button> <button type="button" class="qd-chip" id="qd-repair-ok" hidden>Use this shape</button> <button type="button" class="qd-chip" id="qd-repair-no" hidden>Keep mine</button></div>
+    </div>
     <div class="qd-row">
       <label>Name <input id="qd-brick-name" maxlength="40" size="16"></label>
       <label>Colour <input type="color" id="qd-brick-color" value="#6b7f8c"></label>
@@ -202,14 +206,14 @@
 
 <script type="importmap">{"imports":{
   "three":"/assets/vendor/three.module.min.js",
-  "/assets/quote/geom.js":"/assets/quote/geom.js?v=66aab33e",
+  "/assets/quote/geom.js":"/assets/quote/geom.js?v=7032abd5",
   "/assets/quote/units.js":"/assets/quote/units.js?v=81e43071",
   "/assets/quote/estimate.js":"/assets/quote/estimate.js?v=ba543461",
-  "/assets/quote/tiler.js":"/assets/quote/tiler.js?v=4d4c8be6",
+  "/assets/quote/tiler.js":"/assets/quote/tiler.js?v=9a594100",
   "/assets/quote/mix.js":"/assets/quote/mix.js?v=d4b97c25",
   "/assets/quote/place.js":"/assets/quote/place.js?v=4e652f37"
 }}</script>
-<script type="module" src="/assets/quote/designer.js?v=54a804f6"></script></div>
+<script type="module" src="/assets/quote/designer.js?v=4344ac13"></script></div>
 </main>
 
 <footer class="site-footer">

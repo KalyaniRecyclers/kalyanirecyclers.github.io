@@ -5,7 +5,7 @@
 // Candidate vectors are vertex-to-vertex slides (touching copies). Two-brick motifs (P plus P turned 180, mirrored
 // or turned 90 and glued edge to edge) are merged into one polygon and sent through the same lattice search.
 import pc from '../vendor/polygon-clipping.esm.js';
-import { area, bbox, translate, selfIntersects } from './geom.js';
+import { area, bbox, translate, selfIntersects, ringArea } from './geom.js';
 
 export const MAX_VERTS = 24;
 const OVTOL = 2e-4;       // overlap allowed, as a fraction of the brick area (float noise)
@@ -150,4 +150,105 @@ export function solve(outline, { budget = 2000, maxCells = 6 } = {}) {
     }
   }
   return fin(cells, cells.length ? '' : 'This shape cannot interlock with itself as drawn.');
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// repair(): "Make it interlock". For a freehand outline that has no tiling, search for a NEARBY outline that has one.
+// Method: a polygon whose boundary reads A B C A' B' C' (A' = chain A reversed and negated) always tiles by translation
+// (Beauquier-Nivat), whatever the chains are. So the search space is the first half of the boundary only: k edge vectors;
+// the other half follows and the shape is closed and tiling BY CONSTRUCTION. Seeded annealing moves those vectors to
+// minimise the area that differs from the user's shape while area and bounding size stay within 10%. Result is re-checked
+// with solve(). The user's own outline is never touched: the caller shows the result and the visitor accepts or cancels.
+// ---------------------------------------------------------------------------------------------------------------
+const TOL = 0.1;          // area, width and height may move by this fraction
+const mpArea = mp => mp.reduce((s, p) => s + area(p[0]) - p.slice(1).reduce((t, h) => t + area(h), 0), 0);
+
+function rng(seed) { // mulberry32, same as mix.js
+  let a = seed | 0;
+  return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+
+/** closed ring from k edge vectors split into chains of a, b and the rest: A B C A' B' C' */
+function pseudoHexagon(e, a, b) {
+  const hat = c => c.map(v => [-v[0] || 0, -v[1] || 0]).reverse();
+  const A = e.slice(0, a), B = e.slice(a, a + b), C = e.slice(a + b);
+  let x = 0, y = 0;
+  const r = [];
+  for (const v of [...A, ...B, ...C, ...hat(A), ...hat(B), ...hat(C)]) { r.push([x, y]); x += v[0]; y += v[1]; }
+  return clean(r);
+}
+
+/** how far a candidate is from the original: { c: cost, dev: worst relative change of area / width / height, ring } */
+function measure(Q, ref) {
+  if (Q.length < 3 || Q.length > MAX_VERTS || selfIntersects(Q)) return null;
+  const aq = area(Q);
+  if (aq < 1) return null;
+  const [cx, cy] = centroid(Q), R = translate(Q, ref.c[0] - cx, ref.c[1] - cy), b = bbox(R);
+  const dev = Math.max(Math.abs(aq / ref.A - 1), Math.abs(b.w / ref.b.w - 1), Math.abs(b.h / ref.b.h - 1));
+  let c = dev; // cheap stage: just the size change
+  if (ref.exact) { try { c = mpArea(pc.xor([ref.P], [R])) / ref.A + 5 * Math.max(0, dev - 0.05); } catch { return null; } }
+  return { c, dev, ring: R, raw: Q };
+}
+
+/**
+ * repair(outline, {budget, seed, grid, maxSize, skipCheck}) -> { ok, changed, outline, message, ms }
+ * ok + !changed: the shape already interlocks. ok + changed: `outline` is the nearby shape that does (anticlockwise, whole
+ * numbers of `grid` mm, placed over the old shape's box and kept inside 0..maxSize). !ok: nothing found, message says why.
+ * Same outline + seed = same answer (the search is counted in steps; `budget` ms is only a safety stop).
+ */
+export function repair(outline, { budget = 2000, seed = 1, grid = 1, maxSize = Infinity, skipCheck = false } = {}) {
+  const t0 = now(), deadline = t0 + budget, fin = (ok, changed, out, message = '') => ({ ok, changed, outline: out, message, ms: now() - t0 });
+  const P0 = clean(outline);
+  if (outline.length > MAX_VERTS) return fin(false, false, outline, `Too many corners (${outline.length}); keep it to ${MAX_VERTS} or fewer.`);
+  if (P0.length < 3 || area(P0) < 1) return fin(false, false, outline, 'The shape is too small.');
+  if (selfIntersects(P0)) return fin(false, false, outline, 'The outline crosses itself.');
+  if (!skipCheck && solve(outline, { budget: Math.max(300, budget / 4) }).cells.length) return fin(true, false, outline);
+
+  const P = ringArea(P0) < 0 ? P0.slice().reverse() : P0, n = P.length, A = area(P), b0 = bbox(P);
+  const ref = { P, A, b: b0, c: centroid(P), exact: false }, G = v => Math.round(v / grid) * grid;
+  const E = P.map((p, i) => { const q = P[(i + 1) % n]; return [G(q[0] - p[0]), G(q[1] - p[1])]; });
+  const rnd = rng(seed), fits = m => m && m.dev <= TOL && bbox(m.ring).w <= maxSize + 1e-6 && bbox(m.ring).h <= maxSize + 1e-6;
+
+  // 1. start points: every chunk of k consecutive edges, every split into chains; keep the closest few by size alone
+  const starts = [];
+  for (const k of new Set([Math.floor(n / 2), Math.ceil(n / 2), Math.ceil(n / 2) + 1])) {
+    if (k < 2 || k > MAX_VERTS / 2) continue;
+    for (let s = 0; s < n; s++) {
+      const e = Array.from({ length: k }, (_, i) => E[(s + i) % n]);
+      for (let a = 1; a < k; a++) for (let b = 1; a + b <= k; b++) {
+        const m = measure(pseudoHexagon(e, a, b), ref);
+        if (m) starts.push({ e, a, b, c: m.c });
+      }
+    }
+  }
+  starts.sort((p, q) => p.c - q.c);
+  ref.exact = true;
+
+  // 2. anneal each of the best starts: nudge one edge vector at a time, the other half follows
+  const found = [], size = Math.max(b0.w, b0.h), STEPS = 140;
+  for (const st of starts.slice(0, 8)) {
+    if (now() > deadline) break;
+    let e = st.e, cur = measure(pseudoHexagon(e, st.a, st.b), ref), best = fits(cur) ? { c: cur.c, e } : null;
+    for (let it = 0; it < STEPS && cur && now() < deadline; it++) {
+      const f = it / STEPS, sig = Math.max(grid, size * 0.08 * (1 - f)), T = 0.04 * (1 - f) + 1e-3, i = Math.floor(rnd() * e.length);
+      const e2 = e.map(v => v.slice());
+      e2[i] = [G(e2[i][0] + (rnd() - .5) * 2 * sig), G(e2[i][1] + (rnd() - .5) * 2 * sig)];
+      const m = measure(pseudoHexagon(e2, st.a, st.b), ref);
+      if (!m) continue;
+      if (m.c <= cur.c || rnd() < Math.exp((cur.c - m.c) / T)) { e = e2; cur = m; if (fits(m) && (!best || m.c < best.c)) best = { c: m.c, e }; }
+    }
+    if (best) found.push({ ...best, a: st.a, b: st.b });
+  }
+
+  // 3. best first; accept the first one that solve() really finds a tiling for
+  found.sort((p, q) => p.c - q.c);
+  for (const f of found) {
+    if (now() > deadline + 500) break;
+    const Q = pseudoHexagon(f.e, f.a, f.b), b = bbox(Q), cx = b0.x0 + b0.w / 2, cy = b0.y0 + b0.h / 2;   // Q is whole grid steps from (0,0): shifting by grid steps keeps it exact
+    let x = G(cx - b.w / 2), y = G(cy - b.h / 2);
+    if (Number.isFinite(maxSize)) { x = Math.max(0, Math.min(x, maxSize - b.w)); y = Math.max(0, Math.min(y, maxSize - b.h)); }
+    const out = translate(Q, x - b.x0, y - b.y0);
+    if (solve(out, { budget: 800 }).cells.length) return fin(true, true, out);
+  }
+  return fin(false, false, outline, 'No nearby shape that interlocks was found. Try a simpler outline, or keep your shape as it is.');
 }
