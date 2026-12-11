@@ -7,49 +7,85 @@
   </div>
 </section>
 <link rel="stylesheet" href="{{ asset('/assets/quote/quote.css') }}">
-<section class="qd" id="qd" aria-label="Floor designer">
+<section class="qd" id="qd" aria-label="Floor, wall and building designer">
   <noscript><p class="qd-card">The designer needs JavaScript. Please call us instead: {% for p in site.contact.phones %}<a href="tel:{{ p.tel }}">{{ p.display }}</a>{% if not loop.last %}, {% endif %}{% endfor %}.</p></noscript>
   <div class="qd-bar" role="toolbar" aria-label="Designer tools">
     <button type="button" class="qd-btn" id="qd-settings">Settings</button>
     <button type="button" class="qd-btn" id="qd-edit" aria-pressed="true" title="Click the floor to add a dot, drag a dot to move it, right-click a dot to delete it">Edit dots</button>
     <button type="button" class="qd-btn" id="qd-view" aria-pressed="false">Top view</button>
+    <button type="button" class="qd-btn" id="qd-b-plan" aria-pressed="true" hidden title="The plan of the building seen from above">Blueprint</button>
+    <button type="button" class="qd-btn" id="qd-b-house" aria-pressed="false" hidden title="The whole building in 3D. Click any wall, floor or roof to edit it">3D house</button>
+    <button type="button" class="qd-btn" id="qd-explode" aria-pressed="false" hidden title="Pull the walls, floors and roofs apart">Break the house apart</button>
+    <button type="button" class="qd-btn" id="qd-back" hidden>Back to the blueprint</button>
     <button type="button" class="qd-btn" id="qd-help">Tutorial</button>
     <button type="button" class="qd-btn" id="qd-reset">Start again</button>
   </div>
   <div class="qd-main">
     <div class="qd-stage" id="qd-stage">
-      <canvas id="qd-canvas" aria-label="3D view of your floor. Use the panel on the right to change it with numbers."></canvas>
+      <canvas id="qd-canvas" aria-label="3D view of your design. Use the panel on the right to change it with numbers."></canvas>
       <div class="qd-labels" id="qd-labels" aria-hidden="true"></div>
       <p class="qd-hint" id="qd-hint">Click the floor to add a dot. Drag a dot to move it. Right-click a dot to delete it.</p>
       <p class="qd-toast" id="qd-toast" role="status"></p>
     </div>
     <div class="qd-side">
+      <div class="qd-card" id="qd-p-building" hidden>
+        <h2>Rooms and walls</h2>
+        <p class="qd-note">Add rooms and shape each one with its dots. A wall between two rooms is built once. Pick a floor, wall or roof to edit its bricks, doors and windows.</p>
+        <div id="qd-rooms"></div>
+        <button type="button" class="qd-chip" id="qd-room-add">Add a room</button>
+        <div class="qd-row">
+          <label>Wall height <input id="qd-wallh" inputmode="decimal" size="5"> <span class="qd-u-big"></span></label>
+          <label>Name of the part you are editing <input id="qd-sname" maxlength="40" size="14"></label>
+        </div>
+        <p class="qd-note">Flat roofs only: every room gets a flat roof.</p>
+        <div id="qd-fwalls"></div>
+        <button type="button" class="qd-chip" id="qd-fwall-add">Draw an interior wall</button>
+        <div id="qd-surfs"></div>
+        <p class="qd-sum" id="qd-bsum"></p>
+      </div>
       <div class="qd-card" id="qd-p-shape">
-        <h2>1. Shape of the floor</h2>
-        <div class="qd-row" role="group" aria-label="Ready-made shapes">
+        <h2 id="qd-shape-h">Shape of the floor</h2>
+        <div id="qd-shape-tools">
+        <div class="qd-row" role="group" aria-label="Ready-made shapes" id="qd-shapes-floor">
           <button type="button" class="qd-chip" data-shape="rect">Rectangle</button>
           <button type="button" class="qd-chip" data-shape="L">L shape</button>
           <button type="button" class="qd-chip" data-shape="U">U shape</button>
           <button type="button" class="qd-chip" data-shape="hexagon">Hexagon</button>
           <button type="button" class="qd-chip" data-shape="circle">Round</button>
         </div>
+        <div class="qd-row" role="group" aria-label="Ready-made wall shapes" id="qd-shapes-wall" hidden>
+          <button type="button" class="qd-chip" data-wshape="rect">Plain wall</button>
+          <button type="button" class="qd-chip" data-wshape="gable">Gable end</button>
+          <button type="button" class="qd-chip" data-wshape="lean">Sloped top</button>
+        </div>
         <div class="qd-row">
-          <label>Width <input id="qd-w" inputmode="decimal" size="6"> <span class="qd-u-big"></span></label>
-          <label>Length <input id="qd-l" inputmode="decimal" size="6"> <span class="qd-u-big"></span></label>
+          <label><span id="qd-w-t">Width</span> <input id="qd-w" inputmode="decimal" size="6"> <span class="qd-u-big"></span></label>
+          <label><span id="qd-l-t">Length</span> <input id="qd-l" inputmode="decimal" size="6"> <span class="qd-u-big"></span></label>
         </div>
         <p class="qd-sum" id="qd-shape-sum"></p>
         <p class="qd-warn" id="qd-shape-warn" hidden>The edges cross each other. Move a dot so the outline does not cross itself.</p>
+        </div>
         <table class="qd-dots">
           <caption>Dots. Type a number to move a dot or to change the length of an edge.</caption>
           <thead><tr><th scope="col">#</th><th scope="col">Across <span class="qd-u-big"></span></th><th scope="col">Up <span class="qd-u-big"></span></th><th scope="col">To next dot <span class="qd-u-big"></span></th></tr></thead>
           <tbody id="qd-dots"></tbody>
         </table>
       </div>
+      <div class="qd-card" id="qd-p-open" hidden>
+        <h2>Doors and windows</h2>
+        <div class="qd-row">
+          <button type="button" class="qd-chip" id="qd-open-door">Add a door</button>
+          <button type="button" class="qd-chip" id="qd-open-window">Add a window</button>
+        </div>
+        <p class="qd-note" id="qd-opens-empty">No doors or windows yet. Bricks are cut around each opening.</p>
+        <div id="qd-opens"></div>
+      </div>
       <div class="qd-card" id="qd-p-bricks">
-        <h2>2. Bricks</h2>
+        <h2 id="qd-bricks-h">2. Bricks</h2>
         <label class="qd-field">Brick shape
           <select id="qd-type"></select>
         </label>
+        <p class="qd-note" id="qd-made-note">Only the interlocking I brick is a standard stock brick. Made-to-order bricks need a new mould, so they are for bulk orders or cost more. Ask us about custom shapes.</p>
         <div class="qd-row">
           <label>Colour <input type="color" id="qd-color"></label>
           <label>Thickness <input id="qd-height" inputmode="decimal" size="5"> <span class="qd-u-small"></span></label>
@@ -86,7 +122,7 @@
           <p class="qd-warn" id="qd-mix-warn" role="status" hidden></p>
           <button type="button" class="qd-chip" id="qd-mix-zonebtn" hidden>Use zones instead</button>
           <div id="qd-mix-patches" hidden>
-            <p class="qd-note">Parts: 10 of one brick and 2 of another gives about 5 to 1. The price counts every kind.</p>
+            <p class="qd-note">Parts: 10 of one brick and 2 of another gives about 5 to 1. The summary counts every kind.</p>
             <div id="qd-mix-rows"></div>
             <button type="button" class="qd-chip" id="qd-seed">Shuffle the patches</button>
           </div>
@@ -106,12 +142,11 @@
         </div>
       </div>
       <div class="qd-card" id="qd-p-est">
-        <h2>3. Rough price</h2>
+        <h2>3. Your design</h2>
         <div id="qd-est" aria-live="polite"></div>
         <div class="qd-warn qd-off" id="qd-off" role="status" hidden><span id="qd-off-text"></span> <button type="button" class="qd-chip" id="qd-off-go">Remove them</button></div>
-        <p class="qd-disclaimer">This is a rough estimate of the building. Extra things we need, such as nails, mortar and labour, are included. It can be wrong. To get a clearer estimate, send a request and a person from Kalyani Recyclers will work out the exact price.</p>
-        <p class="qd-note" id="qd-placeholder" hidden>Prices use sample rates until our price list is published.</p>
-        <button type="button" class="btn btn--accent" id="qd-request" hidden>Request a human quote</button>
+        <p class="qd-disclaimer">There is no price on this page. Send us your design and a person from Kalyani Recyclers will work out the exact price for you.</p>
+        <button type="button" class="btn btn--accent btn--lg qd-request" id="qd-request">Request a quote</button>
       </div>
     </div>
   </div>
@@ -133,8 +168,8 @@
     </fieldset>
     <fieldset><legend>What are you designing?</legend>
       <label><input type="radio" name="mode" value="floor"> Floor</label>
-      <label><input type="radio" name="mode" value="wall" disabled> Wall (coming soon)</label>
-      <label><input type="radio" name="mode" value="building" disabled> Building (coming soon)</label>
+      <label><input type="radio" name="mode" value="wall"> Wall: one wall with doors and windows</label>
+      <label><input type="radio" name="mode" value="building"> Building: rooms, walls and flat roofs</label>
     </fieldset>
     <p class="qd-dlg-actions"><button value="ok" class="qd-btn qd-btn--solid">Done</button></p>
   </form>
@@ -143,6 +178,7 @@
   <form method="dialog" id="qd-brick-form">
     <h2>Design a brick</h2>
     <p class="qd-note">Click to add a dot, drag a dot to move it, right-click a dot to delete it. The square is 400 mm wide.</p>
+    <p class="qd-note"><strong>Made to order.</strong> A new shape needs a new mould, so it is made for bulk orders or costs more. Custom shapes are welcome: send the design and we will tell you.</p>
     <svg id="qd-brick-svg" viewBox="0 0 400 400" role="img" aria-label="Brick outline editor"></svg>
     <p class="qd-sum" id="qd-brick-size"></p>
     <p class="qd-warn" id="qd-brick-warn" hidden></p>
@@ -170,6 +206,7 @@
   "/assets/quote/estimate.js":"{{ asset('/assets/quote/estimate.js') }}",
   "/assets/quote/tiler.js":"{{ asset('/assets/quote/tiler.js') }}",
   "/assets/quote/mix.js":"{{ asset('/assets/quote/mix.js') }}",
-  "/assets/quote/place.js":"{{ asset('/assets/quote/place.js') }}"
+  "/assets/quote/place.js":"{{ asset('/assets/quote/place.js') }}",
+  "/assets/quote/building.js":"{{ asset('/assets/quote/building.js') }}"
 }}</script>
 <script type="module" src="{{ asset('/assets/quote/designer.js') }}"></script>

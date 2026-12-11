@@ -44,9 +44,12 @@ export const PRESET_TYPES = [
   { id: 'square', name: 'Square 200 x 200', preset: true, outline: rect(0, 0, 200, 200), height: 60, color: '#6b7f8c' },
   { id: 'hex', name: 'Hexagon 200', preset: true, outline: hexRing(200), height: 60, color: '#3f7d4a',
     lattice: { a: [200, 0], b: [100, 1.5 * 200 / Math.sqrt(3)], uniform: true } },
-  { id: 'ipaver', name: 'Interlocking I 200 x 100', preset: true, outline: IPAVER, height: 60, color: '#c89b2c',
+  { id: 'ipaver', name: 'Interlocking I 200 x 100', preset: true, standard: true, outline: IPAVER, height: 60, color: '#c89b2c',
     lattice: { a: [200, 0], b: [100, 80] } },
 ];
+
+/** Only the hourglass-shaped interlocking brick is a standard stock product. Every other brick (the other presets and every shape a visitor designs) is made to order: it needs a new mould. Old saved drafts have no flag, so the id counts too. */
+export const isStandard = t => t.standard === true || t.id === 'ipaver';
 
 /** Floor outlines by name, rounded to 10 mm. */
 export function presetShape(name, w, h) {

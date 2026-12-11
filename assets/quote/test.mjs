@@ -1,7 +1,7 @@
 // Run: node site/assets/quote/test.mjs   (smallest check that fails if the fill, units or price maths break)
 import assert from 'node:assert/strict';
 import pc from '../vendor/polygon-clipping.esm.js';
-import { PRESET_TYPES, fillSurface, fullRing, presetShape, rect, area, bbox, polyArea, selfIntersects } from './geom.js';
+import { PRESET_TYPES, isStandard, fillSurface, fullRing, presetShape, rect, area, bbox, polyArea, selfIntersects } from './geom.js';
 import { fmtLen, parseLen } from './units.js';
 import { estimate, DEFAULT_BASELINE } from './estimate.js';
 
@@ -68,4 +68,9 @@ const big = estimate([{ id: 's', name: 'F', areaMm2: 1, counts: { paver: { full:
 assert.equal(big.discountPct, 5);                  // bulk tier
 assert.ok(selfIntersects([[0, 0], [10, 10], [10, 0], [0, 10]]));   // bow-tie
 assert.ok(!selfIntersects(presetShape('U', 4000, 3000)));
+// brick catalogue: only the interlocking I brick is standard stock, everything else is made to order
+assert.deepEqual(PRESET_TYPES.filter(isStandard).map(t => t.id), ['ipaver'], 'only ipaver is standard');
+assert.ok(PRESET_TYPES.every(t => t.preset), 'all four presets keep preset: true');
+assert.ok(isStandard({ id: 'ipaver' }), 'an old draft with no flag still counts ipaver as standard');
+assert.ok(!isStandard({ id: 'c1abc', name: 'My brick', outline: [] }) && !isStandard({ id: 'hex' }), 'custom and other preset bricks are made to order');
 console.log('quote tests ok');

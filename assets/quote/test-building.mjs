@@ -12,6 +12,7 @@ const H = 2400, THICK = 60;
 const bld = (...rooms) => rooms.reduce((b, o, i) => addRoom(b, 'Room ' + (i + 1), o), { ...defaultBuilding(), wallHeight: H });
 const design = (b, surfaces = []) => ({ building: b, surfaces });
 const make = (b, old) => buildSurfaces(design(b, old), { fill: FILL, thick: THICK });
+const makeDepth = (b, old) => buildSurfaces(design(b, old), { fill: FILL, thick: f => f.depth || THICK });
 const sumLen = ws => ws.reduce((s, w) => s + w.length, 0);
 const by = (ss, k) => ss.filter(s => s.kind === k);
 
@@ -82,7 +83,7 @@ for (const s of ss) {
   for (const x of [u, v, n]) assert.ok(Math.abs(dotv(x, x) - 1) < 1e-9, 'unit vectors');
   assert.ok(Math.abs(dotv(u, v)) < 1e-9 && Math.abs(dotv(u, n)) < 1e-9 && Math.abs(dotv(v, n)) < 1e-9, 'orthogonal');
 }
-for (const f of by(ss, 'floor')) { const r = b.rooms.find(r => 'floor:' + r.id === f.id); const p = r.outline[2]; assert.deepEqual(toWorld(f.place, p), [p[0], 0, p[1]]); assert.deepEqual(f.place.rotation[2], [0, 1, 0]); }
+for (const f of by(ss, 'floor')) { const r = b.rooms.find(r => 'floor:' + r.id === f.id); const p = r.outline[2]; assert.deepEqual(toWorld(f.place, p), [p[0], 0, -p[1]], 'plan y is world -Z'); assert.deepEqual(f.place.rotation[2], [0, 1, 0]); }
 for (const f of by(ss, 'roof')) assert.equal(toWorld(f.place, [0, 0])[1], H + THICK);
 const mid = [3500, 1500];   // middle of the two-room building footprint
 for (const w of by(ss, 'wall')) {
@@ -91,9 +92,9 @@ for (const w of by(ss, 'wall')) {
   // the slab is centred on the room edge: the edge midpoint is half a thickness behind the front plane
   const em = [(p0[0] + p1[0]) / 2 - n[0] * THICK / 2, (p0[2] + p1[2]) / 2 - n[2] * THICK / 2];
   const edge = deriveWalls(b).find(d => 'wall:' + d.key === w.id), m = [(edge.a[0] + edge.b[0]) / 2, (edge.a[1] + edge.b[1]) / 2];
-  assert.ok(Math.hypot(em[0] - m[0], em[1] - m[1]) < 1.5, 'plane sits on the edge line');
+  assert.ok(Math.hypot(em[0] - m[0], em[1] + m[1]) < 1.5, 'plane sits on the edge line');
   // the front face looks away from the room (single-room walls) and a viewer there sees s growing to the right
-  if (edge.rooms.length === 1) { const rb = b.rooms.find(r => r.id === edge.rooms[0]).outline, cx = (Math.min(...rb.map(p => p[0])) + Math.max(...rb.map(p => p[0]))) / 2, cz = (Math.min(...rb.map(p => p[1])) + Math.max(...rb.map(p => p[1]))) / 2; assert.ok((m[0] - cx) * n[0] + (m[1] - cz) * n[2] > 0, 'n points outward'); }
+  if (edge.rooms.length === 1) { const rb = b.rooms.find(r => r.id === edge.rooms[0]).outline, cx = (Math.min(...rb.map(p => p[0])) + Math.max(...rb.map(p => p[0]))) / 2, cz = (Math.min(...rb.map(p => p[1])) + Math.max(...rb.map(p => p[1]))) / 2; assert.ok((m[0] - cx) * n[0] + (-m[1] + cz) * n[2] > 0, 'n points outward'); }
   // viewer looks along -n; right = forward x up must equal u
   const f = [-n[0], 0, -n[2]], right = [f[1] * 0 - f[2] * 1, f[2] * 0 - f[0] * 0, f[0] * 1 - f[1] * 0];
   assert.ok(Math.hypot(right[0] - u[0], right[2] - u[2]) < 1e-9, 's grows to the right seen from the front');
@@ -106,6 +107,8 @@ for (const r of by(ss, 'roof')) { const sl = slab(r, THICK); assert.equal(sl.y0,
 for (const f of [...by(ss, 'floor'), ...by(ss, 'roof')]) for (const w of by(ss, 'wall')) assert.ok(!slabsOverlap(slab(f, THICK), slab(w, THICK)), 'wall stands on the floor, not in it');
 // a lone wall (wall mode)
 assert.deepEqual(toWorld(standingPlace(), [1000, 500]), [1000, 500, 0]);
+// handedness: u x v = n for every surface, so the designer can map them without mirroring walls
+for (const s of ss) { const [u, v, n] = s.place.rotation, c = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; assert.ok(c.every((x, i) => Math.abs(x - n[i]) < 1e-9), s.id + ': u x v = n'); }
 
 // 8. exploded view
 const cases = {
@@ -146,6 +149,14 @@ const w2 = make(wider, edited).find(s => s.kind === 'wall' && s.outline[1][0] ==
 assert.ok(w2 && w2.name === 'Front wall', 'edits follow the room edge when the wall id changes');
 // (e) new surfaces get the default fill, and fills are not shared objects
 const fresh = make(b); assert.notEqual(fresh[0].fill, fresh[1].fill); assert.deepEqual(fresh[1].fill, FILL);
+
+// 9b. thick can be a function of the surface's fill (the brick depth of that surface): a deeper brick moves the plane out
+{ const sf = makeDepth(bld(A), []), w = by(sf, 'wall')[0], deeper = sf.map(x => (x.id === w.id ? { ...x, fill: { ...FILL, depth: 100 } } : x)), w2 = by(makeDepth(bld(A), deeper), 'wall').find(x => x.id === w.id);
+  const gap = Math.hypot(...[0, 1, 2].map(i => w2.place.origin[i] - w.place.origin[i])); assert.ok(Math.abs(gap - 20) < 1e-6, 'plane moved out by half the extra depth: ' + gap);
+  assert.equal(by(makeDepth(bld(A), deeper), 'roof')[0].place.origin[1], H + THICK, 'other surfaces keep their own depth'); }
+// holes are not reshuffled while the wall is unchanged
+{ const ss1 = make(bld(A)), w = by(ss1, 'wall')[0], hs = [[[100, 100], [400, 100], [400, 400], [100, 400]]], ed = ss1.map(x => (x.id === w.id ? { ...x, holes: hs } : x));
+  assert.equal(by(make(bld(A), ed), 'wall').find(x => x.id === w.id).holes, hs, 'same holes object when the outline is unchanged'); }
 
 // 10. old drafts load; mode is kept or defaulted
 const old = { units: 'metric', mode: 'floor', types: [], surface: { id: 'floor', name: 'Floor', kind: 'floor', outline: A, holes: [], fill: FILL } };

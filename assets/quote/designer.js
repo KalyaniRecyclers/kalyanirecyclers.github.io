@@ -1,10 +1,11 @@
-// Quote designer: 3D floor with editable dots, brick fill and a rough price. Vanilla ES module + Three.js.
+// Quote designer: 3D floor, wall and building with editable dots and brick fill, and a summary of areas and brick counts (no prices are shown). Vanilla ES module + Three.js.
 import * as THREE from 'three';
 import { OrbitControls } from '../vendor/OrbitControls.js';
-import { PRESET_TYPES, presetShape, bbox, perimeter, polyArea, normalize, rect, selfIntersects } from './geom.js';
-import { estimate, mixSummary, DEFAULT_BASELINE, rupees } from './estimate.js';
+import { PRESET_TYPES, isStandard, presetShape, bbox, perimeter, polyArea, normalize, rect, selfIntersects, inRing, isRect } from './geom.js';
+import { mixSummary } from './estimate.js';
 import { fillMix, sharedFootprint, MOTIFS } from './mix.js';
 import { manualResult, brickRing, chooseGhost, pick, turnBy, norm360, offFloorIndices, makeHistory } from './place.js';
+import { addRoom, roomId, deriveWalls, buildSurfaces, openingRing, fitHoles, explodeOffsets, migrate, standingPlace, wallOutline, OPENINGS } from './building.js';
 import { solve, repair, MAX_VERTS } from './tiler.js';
 import { fmtLen, fmtArea, toField, unitName, parseLen } from './units.js';
 
@@ -15,43 +16,82 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const snap = (v, g = 10) => Math.round(v / g) * g;
 
 /* ---------- state (saved in this browser so a refresh does not lose the design) ---------- */
+// design = { units, mode: floor|wall|building, types, surfaces:[{id, kind, name, outline, holes, fill, manual, place?}], active, building:{rooms, walls, wallHeight, roof}, stash }
+// S.surface (not saved) is the surface being edited. In building mode the surfaces are derived from the rooms (building.js) and the
+// visitor's edits to them (fill, holes, manual) are kept. `stash` keeps the surfaces of the modes that are not shown.
 const KEY = 'quoteDraft1';
-const fresh = () => ({
-  units: 'metric', mode: 'floor', types: clone(PRESET_TYPES),
-  surface: { id: 'floor', name: 'Floor', kind: 'floor', outline: presetShape('rect', 4000, 3000), holes: [],
-    fill: { mode: 'repeat', types: ['paver'], spacing: 5, angle: 0, pattern: 'herringbone', mix: 'none', ratio: {}, seed: 1, zones: [], motif: 'flower', motifN: 4 } },
-});
+const okPt = p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite);
+const okRing = r => Array.isArray(r) && r.length >= 3 && r.every(okPt);
+const newFill = (mode = 'repeat', spacing = 5) => ({ mode, types: ['paver'], spacing, angle: 0, pattern: 'herringbone', mix: 'none', ratio: {}, seed: 1, zones: [], motif: 'flower', motifN: 4 });
+const freshFill = kind => (kind === 'wall' ? newFill('bond', 10) : newFill());
+const floorSurface = () => ({ id: 'floor', name: 'Floor', kind: 'floor', outline: presetShape('rect', 4000, 3000), holes: [], fill: newFill() });
+const wallSurface = () => ({ id: 'wall', name: 'Wall', kind: 'wall', outline: wallOutline(4800, 2400), holes: [], fill: freshFill('wall'), place: standingPlace() });
+const fresh = () => wrap({ units: 'metric', mode: 'floor', types: clone(PRESET_TYPES), surfaces: [floorSurface()], active: 'floor' });
+/** give a loaded or new design the shape the page needs (old one-surface drafts become one floor) */
+function wrap(d) {
+  migrate(d);
+  const b = d.building;
+  b.rooms = b.rooms.filter(r => r && okRing(r.outline)).map((r, i) => ({ ...r, id: roomId(r, i), name: String(r.name || 'Room ' + (i + 1)).slice(0, 40) }));
+  b.walls = b.walls.filter(w => w && okPt(w.a) && okPt(w.b));
+  b.wallHeight = clamp(Math.round(b.wallHeight), 1000, 10000);
+  d.stash = d.stash && typeof d.stash === 'object' ? d.stash : {};
+  for (const k of Object.keys(d.stash)) { const st = d.stash[k]; if (!st || !Array.isArray(st.surfaces) || !st.surfaces.length || !st.surfaces.every(s => s && okRing(s.outline))) delete d.stash[k]; }
+  if (!d.surfaces.some(s => s.id === d.active)) d.active = d.surfaces[0] && d.surfaces[0].id;
+  Object.defineProperty(d, 'surface', { get: () => d.surfaces.find(s => s.id === d.active) || d.surfaces[0], enumerable: false, configurable: true });
+  return d;
+}
 /** old drafts have no mix fields: fill them in, and drop anything that no longer makes sense */
 function normFill(d) {
-  const f = d.surface.fill, has = id => d.types.some(t => t.id === id), okPt = p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite);
-  f.types = (Array.isArray(f.types) ? f.types : []).filter(has); if (!f.types.length) f.types = ['paver'];
-  if (!['none', 'zones', 'patches', 'pattern'].includes(f.mix)) f.mix = 'none';
-  if (!f.ratio || typeof f.ratio !== 'object') f.ratio = {};
-  if (!Number.isFinite(f.seed)) f.seed = 1;
-  if (!MOTIFS.some(m => m.id === f.motif)) f.motif = 'flower';
-  if (!(f.motifN >= 2)) f.motifN = 4;
-  if (!(f.ringN >= 1 && f.ringN <= 20)) f.ringN = 1; f.ringN = Math.round(f.ringN);   // border width (pattern 'ring'), in bricks
-  f.zones = (Array.isArray(f.zones) ? f.zones : []).filter(z => z && Array.isArray(z.outline) && z.outline.length >= 3 && z.outline.every(okPt) && z.fill && has((z.fill.types || [])[0]));
-  d.surface.manual = (Array.isArray(d.surface.manual) ? d.surface.manual : []).filter(m => m && has(m.type) && [m.x, m.y, m.rot].every(Number.isFinite));   // hand-placed bricks (manual mode)
+  const has = id => d.types.some(t => t.id === id);
+  for (const sf of [...d.surfaces, ...Object.values(d.stash).flatMap(x => x.surfaces)]) {
+    sf.holes = (Array.isArray(sf.holes) ? sf.holes : []).filter(okRing);
+    const f = sf.fill || (sf.fill = freshFill(sf.kind));
+    f.types = (Array.isArray(f.types) ? f.types : []).filter(has); if (!f.types.length) f.types = ['paver'];
+    if (!['none', 'zones', 'patches', 'pattern'].includes(f.mix)) f.mix = 'none';
+    if (!f.ratio || typeof f.ratio !== 'object') f.ratio = {};
+    if (!Number.isFinite(f.seed)) f.seed = 1;
+    if (!MOTIFS.some(m => m.id === f.motif)) f.motif = 'flower';
+    if (!(f.motifN >= 2)) f.motifN = 4;
+    if (!(f.ringN >= 1 && f.ringN <= 20)) f.ringN = 1; f.ringN = Math.round(f.ringN);   // border width (pattern 'ring'), in bricks
+    f.zones = (Array.isArray(f.zones) ? f.zones : []).filter(z => z && okRing(z.outline) && z.fill && has((z.fill.types || [])[0]));
+    sf.manual = (Array.isArray(sf.manual) ? sf.manual : []).filter(m => m && has(m.type) && [m.x, m.y, m.rot].every(Number.isFinite));   // hand-placed bricks (manual mode)
+  }
   return d;
 }
 function load() {
   try {
     const d = JSON.parse(localStorage.getItem(KEY));
-    const okPt = p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite);
-    if (!d || !d.surface || !Array.isArray(d.surface.outline) || d.surface.outline.length < 3 || !d.surface.outline.every(okPt)) return null;
+    const list = d && (Array.isArray(d.surfaces) ? d.surfaces : d.surface ? [d.surface] : null);
+    if (!list || !list.length || !Array.isArray(d.types) || !list.every(s => s && okRing(s.outline))) return null;
     for (const p of PRESET_TYPES) if (!d.types.some(t => t.id === p.id)) d.types.push(clone(p));
-    return normFill(d);
+    return normFill(wrap(d));
   } catch { return null; }
 }
 let S = load() || fresh();
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* private window: fine */ } };
-const typeOf = () => S.types.find(t => t.id === S.surface.fill.types[0]) || S.types[0];
+const typeFor = s => S.types.find(t => t.id === s.fill.types[0]) || S.types[0];
+const typeOf = () => typeFor(S.surface);
 const U = () => S.units;
-let BL = DEFAULT_BASELINE;
 let invalid = false, result = null, editOn = true, topView = false, dirty = true, topH = 64;
-let editZone = null;   // index of the zone whose dots are being edited, or null for the floor outline
-const eo = () => (editZone != null && S.surface.fill.zones[editZone] ? S.surface.fill.zones[editZone].outline : S.surface.outline);
+let editZone = null;   // index of the zone whose dots are being edited, or null
+let editHole = null;   // index of the opening (door, window) whose dots are being edited, or null
+let bview = 'plan', prevView = 'plan';   // building mode: 'plan' (blueprint), 'house' (3D) or 'focus' (one surface); focus returns to prevView
+let explodeK = 0, explodeT = 0, offs = {};   // exploded view: current and target amount (0 to 1), offsets at 1 per surface id
+let gver = 0, cver = 0;   // bumped when a brick type changes in a way that changes the laying (gap, new brick) or only the look (colour, depth)
+const isBuilding = () => S.mode === 'building';
+const roomOfSurf = sf => (isBuilding() && sf.room ? S.building.rooms.find(r => r.id === sf.room) : null);
+/** the outline the dot editor works on: the room outline for a floor or roof of a building, else the surface outline */
+const ol = () => { const r = roomOfSurf(S.surface); return r ? r.outline : S.surface.outline; };
+const setOl = v => { const r = roomOfSurf(S.surface); if (r) r.outline = v; else S.surface.outline = v; };
+const eo = () => {
+  const sf = S.surface;
+  if (editHole != null && sf.holes[editHole]) return sf.holes[editHole];
+  if (editZone != null && sf.fill.zones[editZone]) return sf.fill.zones[editZone].outline;
+  return ol();
+};
+/** a wall of a building has its outline set by the rooms; only its zones and openings can be drawn */
+const derivedWall = () => isBuilding() && S.surface.kind === 'wall' && editZone == null && editHole == null;
+const canDots = () => editOn && !derivedWall() && !(isBuilding() && bview === 'house');
 
 /* ---------- 3D scene ---------- */
 const stage = $('qd-stage'), canvas = $('qd-canvas');
@@ -70,8 +110,9 @@ scene.add(new THREE.HemisphereLight(0xffffff, 0x8a9a8a, 1.15));
 const sun = new THREE.DirectionalLight(0xffffff, 1.8);
 sun.position.set(4000, 9000, 3000); scene.add(sun);
 const grid = new THREE.GridHelper(60000, 60, 0x9bb09b, 0xc9d6c7); grid.position.y = -2; scene.add(grid);
-const floorGroup = new THREE.Group(), brickGroup = new THREE.Group();
-scene.add(floorGroup, brickGroup);
+const floorGroup = new THREE.Group(), brickGroup = new THREE.Group(), planGroup = new THREE.Group(), activeFrame = new THREE.Group();
+activeFrame.matrixAutoUpdate = false; activeFrame.add(floorGroup);   // dots, outline and hand-placed bricks of the surface being edited ride in its own placed frame
+scene.add(activeFrame, brickGroup, planGroup);
 if (renderer) renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
 
 function resize() {
@@ -82,11 +123,46 @@ function resize() {
 }
 new ResizeObserver(resize).observe(stage);
 
+/* a surface's own space is "floor space": x = across, y = out of the surface, z = -up (so 2D (x, y) sits at 3D (x, h, -y)).
+   frameMatrix puts that space into the world; the bricks then extend from the back of the slab out to its front face. */
+const V3 = a => new THREE.Vector3(a[0], a[1], a[2]);
+const depthOf = s => typeFor(s).height;
+function frameMatrix(s, off = [0, 0, 0]) {
+  const m = new THREE.Matrix4();
+  if (!s.place) return m;   // a plain floor
+  const [u, v, n] = s.place.rotation, o = s.place.origin, h = depthOf(s);
+  m.makeBasis(V3(u), V3(n), V3(v).negate());
+  m.setPosition(o[0] - n[0] * h + off[0], o[1] - n[1] * h + off[1], o[2] - n[2] * h + off[2]);
+  return m;
+}
+const isVertical = s => !!s.place && Math.abs(s.place.rotation[2][1]) < 0.5;
+const kEff = () => (isBuilding() && bview === 'house' ? explodeK : 0);
+const offFor = s => { const o = offs[s.id] || [0, 0, 0], k = kEff(); return [o[0] * k, o[1] * k, o[2] * k]; };
+const visibleIn = s => !isBuilding() || (bview === 'plan' ? s.kind !== 'roof' : bview === 'focus' ? s.id === S.active : true);
+const planFlat = () => isBuilding() && bview === 'plan';
+
 function frame() {
-  const b = bbox(S.surface.outline), cx = b.x0 + b.w / 2, cy = b.y0 + b.h / 2, d = Math.max(b.w, b.h, 1000) * 1.15;
-  controls.target.set(cx, 0, -cy);
-  if (topView) camera.position.set(cx, d * 1.5, -cy + 1); else camera.position.set(cx + d * .5, d * .85, -cy + d * .9);
-  controls.update(); dirty = true;
+  const sf = S.surface;
+  controls.enableRotate = true;
+  if (isBuilding() && bview !== 'focus') {
+    const pts = S.building.rooms.flatMap(r => r.outline).concat(S.building.walls.flatMap(w => [w.a, w.b])), b = bbox(pts.length ? pts : [[0, 0], [4000, 3000]]);
+    const cx = b.x0 + b.w / 2, cy = b.y0 + b.h / 2, H = S.building.wallHeight, d = Math.max(b.w, b.h, H * 1.5, 2000) * 1.15;
+    if (bview === 'plan') {   // a straight-down view with a very narrow lens: it looks like a flat blueprint
+      const dist = d * 4.8 + H;
+      camera.fov = 12; camera.near = dist * 0.2; camera.far = dist * 4; controls.enableRotate = false;
+      controls.target.set(cx, 0, -cy); camera.position.set(cx, dist, -cy + 1);
+    } else {
+      camera.fov = 45; camera.near = 50; camera.far = 300000;
+      controls.target.set(cx, H / 3, -cy); camera.position.set(cx + d * .6, d * .85, -cy + d * 1.1);
+    }
+  } else {
+    camera.fov = 45; camera.near = 50; camera.far = 300000; controls.enableRotate = !topView;
+    const b = bbox(ol()), cx = b.x0 + b.w / 2, cy = b.y0 + b.h / 2, d = Math.max(b.w, b.h, 1000) * 1.15, vert = isVertical(sf), M = frameMatrix(sf, offFor(sf));
+    const off = vert ? (topView ? [0, 1.6, 0] : [0.45, 0.9, -0.2]) : (topView ? [0, 1.5, 1 / d] : [0.5, 0.85, 0.9]);
+    controls.target.copy(new THREE.Vector3(cx, 0, -cy).applyMatrix4(M));
+    camera.position.copy(new THREE.Vector3(cx + off[0] * d, off[1] * d, -cy + off[2] * d).applyMatrix4(M));
+  }
+  camera.updateProjectionMatrix(); controls.update(); dirty = true;
 }
 
 /* 2D plan (x, y in mm, y up) -> 3D (x, height, -y) */
@@ -111,42 +187,73 @@ const dotTex = (() => {
   return new THREE.CanvasTexture(c);
 })();
 
+const shapeOf = (o, holes) => {
+  const sh = new THREE.Shape(o.map(p => new THREE.Vector2(p[0], p[1])));
+  for (const h of holes || []) if (h.length >= 3) sh.holes.push(new THREE.Path(h.map(p => new THREE.Vector2(p[0], p[1]))));
+  return sh;
+};
 function buildFloor() {
   clear(floorGroup);
-  const o = S.surface.outline;
+  const sf = S.surface, o = ol(), holes = sf.holes || [];
   if (o.length >= 3 && !invalid) {
-    const g = new THREE.ShapeGeometry(new THREE.Shape(o.map(p => new THREE.Vector2(p[0], p[1])))); g.rotateX(-Math.PI / 2);
-    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x27813a, transparent: true, opacity: .45, side: THREE.DoubleSide }));
+    const g = new THREE.ShapeGeometry(shapeOf(o, holes)); g.rotateX(-Math.PI / 2);
+    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x27813a, transparent: true, opacity: isBuilding() && bview === 'house' ? .25 : .45, side: THREE.DoubleSide }));
     m.position.y = 1; floorGroup.add(m);
   }
-  const pts = o.map(p => new THREE.Vector3(p[0], top(), -p[1]));
-  const line = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: invalid ? 0xc62828 : 0x14401f }));
-  line.renderOrder = 5; floorGroup.add(line);
-  if (S.surface.fill.mix === 'zones' && S.surface.fill.mode !== 'manual') S.surface.fill.zones.forEach((z, i) => {
-    const zp = z.outline.map(p => new THREE.Vector3(p[0], top() + 1, -p[1])), bad = selfIntersects(z.outline), on = i === editZone;
-    const zl = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(zp), new THREE.LineBasicMaterial({ color: bad ? 0xc62828 : on ? 0xe65100 : 0x1565c0 }));
-    zl.renderOrder = 6; floorGroup.add(zl);
+  const line = (ring, color, y) => {
+    const l = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(ring.map(p => new THREE.Vector3(p[0], y, -p[1]))), new THREE.LineBasicMaterial({ color }));
+    l.renderOrder = 5; floorGroup.add(l); return l;
+  };
+  line(o, invalid ? 0xc62828 : 0x14401f, top());
+  if (sf.fill.mix === 'zones' && sf.fill.mode !== 'manual') sf.fill.zones.forEach((z, i) => {
+    const bad = selfIntersects(z.outline), on = i === editZone;
+    line(z.outline, bad ? 0xc62828 : on ? 0xe65100 : 0x1565c0, top() + 1).renderOrder = 6;
   });
-  const dp = editZone != null ? eo().map(p => new THREE.Vector3(p[0], top(), -p[1])) : pts;
-  if (editOn) {
-    const dots = new THREE.Points(new THREE.BufferGeometry().setFromPoints(dp.map(v => v.clone().setY(top() + 2))),
+  holes.forEach((h, i) => { line(h, i === editHole ? 0xe65100 : 0x6a1b9a, top() + 1).renderOrder = 6; });
+  const target = eo();
+  if (canDots()) {
+    const dots = new THREE.Points(new THREE.BufferGeometry().setFromPoints(target.map(p => new THREE.Vector3(p[0], top() + 2, -p[1]))),
       new THREE.PointsMaterial({ map: dotTex, size: 20, sizeAttenuation: false, transparent: true, alphaTest: .3, depthTest: false }));
     dots.renderOrder = 10; floorGroup.add(dots);
   }
-  dirty = true;
+  buildPlan(); dirty = true;
+}
+
+/* blueprint overlay (world space): every wall as a line on top of the wall slabs, the picked wall in orange */
+function buildPlan() {
+  clear(planGroup);
+  if (!planFlat()) return;
+  const y = S.building.wallHeight + 6;
+  for (const w of deriveWalls(S.building)) {
+    const on = S.surface.kind === 'wall' && S.surface.id === 'wall:' + w.key;
+    const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(w.a[0], y, -w.a[1]), new THREE.Vector3(w.b[0], y, -w.b[1])]),
+      new THREE.LineBasicMaterial({ color: on ? 0xe65100 : w.free ? 0x6a1b9a : w.rooms.length === 2 ? 0x1565c0 : 0x14401f }));
+    l.renderOrder = 4; planGroup.add(l);
+  }
 }
 
 const brickMat = new THREE.MeshStandardMaterial({ roughness: .85, metalness: 0 }); brickMat.shared = true;
-function buildBricks() {
-  place.build();   // Q3: hand-placed bricks (manual mode) live in their own group
-  clear(brickGroup);
-  if (!result || result.tooMany) { dirty = true; return; }
+const pickMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }); pickMat.shared = true;
+const nodes = new Map();      // surface id -> { group, sig, pick }: the bricks of every surface, each in its own placed group
+const results = new Map();    // surface id -> { sig, res, area }: fill results, recomputed only for surfaces that changed
+function fillNode(n, s, res) {
+  clear(n.group);
+  const h = depthOf(s);
+  if (okRing(s.outline)) { // an invisible plane on the front face: this is what a click in the 3D house hits
+    const pg = new THREE.ShapeGeometry(shapeOf(s.outline, s.holes)); pg.rotateX(-Math.PI / 2);
+    const pm = new THREE.Mesh(pg, pickMat); pm.position.y = h; pm.userData.sid = s.id; n.group.add(pm); n.pick = pm;
+  }
+  if (s.fill.mode === 'manual' && s.id !== S.active) { // the surface being edited draws its hand-placed bricks itself (place.js)
+    const ty = typeMap();
+    for (const m of s.manual || []) { const t = ty[m.type]; if (t) n.group.add(new THREE.Mesh(extrude(brickRing(t, m), null, t.height), new THREE.MeshStandardMaterial({ color: t.color, roughness: .85 }))); }
+  }
+  if (!res || res.tooMany) return;
   let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, one = new THREE.Vector3(1, 1, 1), M = new THREE.Matrix4();
-  for (const { type: t, res } of result.layers) {
-    const base = new THREE.Color(t.color), { ang, cx, cy } = res.frame, cos = Math.cos(ang), sin = Math.sin(ang);
+  for (const { type: t, res: r } of res.layers) {
+    const base = new THREE.Color(t.color), { ang, cx, cy } = r.frame, cos = Math.cos(ang), sin = Math.sin(ang);
     const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ang);
-    res.shapes.forEach((shape, k) => {
-      const items = res.full.filter(f => f.k === k);
+    r.shapes.forEach((shape, k) => {
+      const items = r.full.filter(f => f.k === k);
       if (!items.length) return;
       const mesh = new THREE.InstancedMesh(extrude(shape, null, t.height), brickMat, items.length);
       items.forEach((f, i) => {
@@ -156,40 +263,75 @@ function buildBricks() {
         mesh.setColorAt(i, base.clone().offsetHSL(0, 0, (rnd() - .5) * .07));
       });
       mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-      brickGroup.add(mesh);
+      n.group.add(mesh);
     });
     const cutMat = new THREE.MeshStandardMaterial({ color: base.clone().offsetHSL(0, 0, .08), roughness: .85 });
-    for (const c of res.cut) brickGroup.add(new THREE.Mesh(extrude(c.ring, c.holes, t.height), cutMat));
+    for (const c of r.cut) n.group.add(new THREE.Mesh(extrude(c.ring, c.holes, t.height), cutMat));
   }
+}
+function buildBricks() {
+  place.build();   // Q3: hand-placed bricks (manual mode) live in their own group
+  const ids = new Set(S.surfaces.map(s => s.id));
+  for (const [id, n] of nodes) if (!ids.has(id)) { clear(n.group); brickGroup.remove(n.group); nodes.delete(id); }
+  for (const s of S.surfaces) {
+    let n = nodes.get(s.id);
+    if (!n) { n = { group: new THREE.Group(), sig: '', pick: null }; n.group.matrixAutoUpdate = false; brickGroup.add(n.group); nodes.set(s.id, n); }
+    const c = results.get(s.id), sig = (c ? c.sig : '') + '|' + cver + '|' + (s.id === S.active ? 'a' : '');
+    if (n.sig !== sig) { n.sig = sig; fillNode(n, s, c && c.res); }
+  }
+  applyFrames();
+}
+/** move every surface to its place (and apart, in the exploded view), show only what the current view shows */
+function applyFrames() {
+  for (const s of S.surfaces) {
+    const n = nodes.get(s.id);
+    if (!n) continue;
+    n.group.matrix.copy(frameMatrix(s, offFor(s))); n.group.matrixWorldNeedsUpdate = true; n.group.visible = visibleIn(s);
+  }
+  const a = S.surface;
+  activeFrame.matrix.copy(frameMatrix(a, offFor(a))); activeFrame.matrixWorldNeedsUpdate = true;
   dirty = true;
 }
 
 /* edge-length labels and the area label sit in the page, projected from 3D every frame */
 const labelBox = $('qd-labels');
-let labels = [], areaLabel = null;
+let labels = [], areaLabel = null, roomEls = [];
 function buildLabels() {
-  labelBox.innerHTML = '';
+  labelBox.innerHTML = ''; roomEls = [];
   labels = eo().map(() => { const d = document.createElement('div'); d.className = 'qd-label'; labelBox.appendChild(d); return d; });
   areaLabel = document.createElement('div'); areaLabel.className = 'qd-label qd-label--area'; labelBox.appendChild(areaLabel);
 }
-function toScreen(p, y = 0) {
-  const v = new THREE.Vector3(p[0], y, -p[1]).project(camera);
-  return [(v.x + 1) / 2 * stage.clientWidth, (1 - v.y) / 2 * stage.clientHeight];
-}
+const proj = v => { v.project(camera); return [(v.x + 1) / 2 * stage.clientWidth, (1 - v.y) / 2 * stage.clientHeight]; };
+const projWorld = (p, y = 0) => proj(new THREE.Vector3(p[0], y, -p[1]));
+function toScreen(p, y = 0) { return proj(new THREE.Vector3(p[0], y, -p[1]).applyMatrix4(activeFrame.matrix)); }
 function updateLabels() {
-  const o = eo();
+  const o = eo(), show = canDots();
   if (labels.length !== o.length) buildLabels();
   o.forEach((p, i) => {
     const q = o[(i + 1) % o.length], s = toScreen([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], top()), d = labels[i];
     d.style.left = s[0] + 'px'; d.style.top = s[1] + 'px';
     const t = fmtLen(Math.hypot(q[0] - p[0], q[1] - p[1]), U()); if (d.textContent !== t) d.textContent = t;
-    d.hidden = !editOn;
+    d.hidden = !show;
   });
-  const b = bbox(o), s = toScreen([b.x0 + b.w / 2, b.y0 + b.h / 2], top());
+  const b = bbox(o), s = toScreen([b.x0 + b.w / 2, b.y0 + b.h / 2], top()), hideArea = invalid || derivedWall() || (isBuilding() && bview === 'house');
   areaLabel.style.left = s[0] + 'px'; areaLabel.style.top = s[1] + 'px';
-  areaLabel.textContent = invalid ? '' : fmtArea(polyArea(o), U()); areaLabel.hidden = invalid;
+  areaLabel.textContent = hideArea ? '' : fmtArea(polyArea(o), U()); areaLabel.hidden = hideArea;
+  const rooms = planFlat() ? S.building.rooms : [];   // blueprint: every room is named on the plan
+  while (roomEls.length < rooms.length) { const d = document.createElement('div'); d.className = 'qd-label qd-label--room'; labelBox.appendChild(d); roomEls.push(d); }
+  roomEls.forEach((d, i) => {
+    const r = rooms[i]; d.hidden = !r;
+    if (!r) return;
+    const rb = bbox(r.outline), sp = projWorld([rb.x0 + rb.w / 2, rb.y0 + rb.h / 2], 0), t = r.name + ' · ' + fmtArea(polyArea(r.outline), U());
+    d.style.left = sp[0] + 'px'; d.style.top = sp[1] + 'px'; if (d.textContent !== t) d.textContent = t;
+    d.classList.toggle('on', r.id === S.surface.room);
+  });
 }
+const reduced = matchMedia('(prefers-reduced-motion:reduce)').matches;
 (function tick() {
+  if (explodeK !== explodeT) {   // the exploded view slides in and out
+    const d = explodeT - explodeK, step = reduced ? 1 : 0.05;
+    explodeK = Math.abs(d) <= step ? explodeT : explodeK + Math.sign(d) * step; applyFrames();
+  }
   if (dirty && renderer) { dirty = false; camera.updateMatrixWorld(); renderer.render(scene, camera); updateLabels(); }
   requestAnimationFrame(tick);
 })();
@@ -218,16 +360,20 @@ function syncDotValues() { // keep typing focus: only touch inputs that are not 
   });
 }
 function syncShapeFields() {
-  const b = bbox(S.surface.outline);
+  const b = bbox(ol());
   for (const [id, v] of [['qd-w', b.w], ['qd-l', b.h]]) if ($(id) !== document.activeElement) $(id).value = toField(v, U());
 }
 function syncUnitLabels() {
   document.querySelectorAll('.qd-u-big').forEach(e => { e.textContent = '(' + unitName(U(), true) + ')'; });
   document.querySelectorAll('.qd-u-small').forEach(e => { e.textContent = unitName(U(), false); });
 }
-function renderTypes() {
+function renderTypes() { // the standard brick first, then the made-to-order ones
   const sel = $('qd-type'); sel.innerHTML = '';
-  for (const t of S.types) { const o = document.createElement('option'); o.value = t.id; o.textContent = t.name; sel.appendChild(o); }
+  for (const [label, std] of [['Standard (in stock)', true], ['Made to order', false]]) {
+    const g = document.createElement('optgroup'); g.label = label;
+    for (const t of S.types) if (isStandard(t) === std) { const o = document.createElement('option'); o.value = t.id; o.textContent = t.name; g.appendChild(o); }
+    if (g.children.length) sel.appendChild(g);
+  }
   sel.value = typeOf().id;
 }
 function syncBrickFields() {
@@ -252,61 +398,118 @@ function syncBrickFields() {
   renderMix();
 }
 
+const KINDS = { floor: 'Floor', wall: 'Wall', roof: 'Roof' };
 function updateSummary() {
-  const sf = S.surface, o = sf.outline;
-  $('qd-shape-sum').textContent = invalid ? '' : `Floor area ${fmtArea(polyArea(o, sf.holes), U())}. Edges add up to ${fmtLen(perimeter(o), U())}.`;
+  const sf = S.surface, o = ol(), b = isBuilding(), wallMode = !b && sf.kind === 'wall', bb = bbox(o), cur = results.get(sf.id);
+  const area = cur ? (cur.res && cur.res.areaMm2 != null ? cur.res.areaMm2 : cur.area) : polyArea(o, sf.holes);
+  $('qd-shape-sum').textContent = invalid ? '' : wallMode ? `Wall ${fmtLen(bb.w, U())} long, ${fmtLen(bb.h, U())} high. Area ${fmtArea(area, U())} without the openings.` :
+    `${b ? KINDS[sf.kind] || 'Floor' : 'Floor'} area ${fmtArea(polyArea(o, sf.kind === 'floor' || sf.kind === 'roof' ? [] : sf.holes), U())}. Edges add up to ${fmtLen(perimeter(o), U())}.`;
   $('qd-shape-warn').hidden = !invalid;
+  const sums = { floor: 0, wall: 0, roof: 0 };
+  for (const s of S.surfaces) { const c = results.get(s.id); if (c) sums[s.kind] = (sums[s.kind] || 0) + c.area; }
+  $('qd-bsum').textContent = !b ? '' : `${S.building.rooms.length} room${S.building.rooms.length === 1 ? '' : 's'}, ${S.surfaces.filter(s => s.kind === 'wall').length} walls. Floor ${fmtArea(sums.floor, U())}, walls ${fmtArea(sums.wall, U())} (openings taken off), roofs ${fmtArea(sums.roof, U())}.`;
   const box = $('qd-est'); box.className = 'qd-est';
-  $('qd-placeholder').hidden = !BL.placeholder;
-  if (invalid || !result) { box.innerHTML = '<p>Fix the outline to see a price.</p>'; return; }
-  if (result.tooMany) { box.innerHTML = '<p>That is too many bricks to show. Make the floor smaller or the bricks bigger.</p>'; return; }
-  const A = result.areaMm2 ?? polyArea(o, sf.holes), c = result.total, used = Object.keys(result.counts), names = {};
-  const E = estimate([{ id: sf.id, name: sf.name, areaMm2: A, counts: result.counts }], Object.fromEntries(S.types.filter(t => used.includes(t.id)).map(t => [t.id, t])), BL);
-  for (const t of S.types) names[t.id] = t.name;
-  const row = (a, b, cls = '') => `<tr class="${cls}"><td>${a}</td><td>${b}</td></tr>`;
-  box.innerHTML = `<p class="qd-big">${rupees(E.low)} to ${rupees(E.high)}</p>
-    <p class="qd-range">Best guess ${rupees(E.total)}, with tax. About ${Math.round(E.plasticKg).toLocaleString('en-IN')} kg of recycled plastic.</p>
-    ${E.perType.length > 1 ? `<p class="qd-mixline">Mix, bricks laid: ${esc(mixSummary(E.perType, names))}</p>` : ''}
+  if (invalid) { box.innerHTML = `<p>${b ? 'A room outline crosses itself. Move a dot to see the summary.' : 'Fix the outline to see the summary.'}</p>`; return; }
+  const list = b ? S.surfaces : [sf], parts = [], perType = {}, names = {}, total = { full: 0, cut: 0 };
+  let many = false, totalArea = 0;
+  for (const t of S.types) names[t.id] = t;
+  for (const s of list) {
+    const c = results.get(s.id);
+    if (!c || !c.res) continue;
+    if (c.res.tooMany) { many = true; continue; }
+    const a = c.res.areaMm2 != null ? c.res.areaMm2 : c.area;
+    parts.push({ s, a, counts: c.res.counts, full: c.res.total.full, cut: c.res.total.cut }); totalArea += a;
+    total.full += c.res.total.full; total.cut += c.res.total.cut;
+    for (const id in c.res.counts) { const p = perType[id] || (perType[id] = { id, used: 0, full: 0, cut: 0 }); p.full += c.res.counts[id].full; p.cut += c.res.counts[id].cut; p.used += c.res.counts[id].full + c.res.counts[id].cut; }
+  }
+  if (many) { box.innerHTML = '<p>That is too many bricks to show. Make the surface smaller or the bricks bigger.</p>'; return; }
+  if (!parts.length) { box.innerHTML = '<p>Fix the outline to see the summary.</p>'; return; }
+  const n = v => v.toLocaleString('en-IN'), types = Object.values(perType), row = (a, b, cls = '') => `<tr class="${cls}"><td>${a}</td><td>${b}</td></tr>`;
+  box.innerHTML = `<p class="qd-big">${n(total.full + total.cut)} bricks</p>
+    <p class="qd-range">Laid over ${fmtArea(totalArea, U())}${b ? ` in ${parts.length} parts` : ''}.</p>
+    ${types.length > 1 ? `<p class="qd-mixline">Mix, bricks laid: ${esc(mixSummary(types, Object.fromEntries(S.types.map(t => [t.id, t.name]))))}</p>` : ''}
     <table><tbody>
-      ${row(`Bricks: ${c.full.toLocaleString('en-IN')} whole + ${c.cut.toLocaleString('en-IN')} cut, plus ${BL.wastagePct}% spare (${E.bricks.toLocaleString('en-IN')} to buy)`, rupees(E.brickCost))}
-      ${E.perType.some(p => p.oversize) ? row('Includes the oversize-brick tax', '') : ''}
-      ${row('Mortar, nails and laying labour', rupees(E.extras))}
-      ${row(`Contingency ${BL.contingencyPct}%`, rupees(E.contingency))}
-      ${E.discount ? row(`Bulk discount ${E.discountPct}%`, '-' + rupees(E.discount)) : ''}
-      ${row(`GST ${BL.gstPct}%`, rupees(E.gst))}
-      ${row('Estimated total', rupees(E.total), 'total')}
-    </tbody></table>`;
+      ${row(`Bricks: ${n(total.full)} whole + ${n(total.cut)} cut`, n(total.full + total.cut))}
+      ${types.map(p => row(`<span class="qd-sw" style="background:${esc(names[p.id].color)}"></span>${esc(names[p.id].name)}${isStandard(names[p.id]) ? '' : ' (made to order)'}: ${n(p.full)} whole + ${n(p.cut)} cut`, n(p.used))).join('')}
+    </tbody></table>
+    ${b ? `<table class="qd-surfs"><caption>Each part of the building</caption><thead><tr><th scope="col">Part</th><th scope="col">Area</th><th scope="col">Bricks (whole + cut)</th></tr></thead><tbody>${
+      parts.map(p => `<tr><td><button type="button" class="qd-link" data-sid="${esc(p.s.id)}">${esc(p.s.name)}</button></td><td>${fmtArea(p.a, U())}</td><td>${n(p.full)} + ${n(p.cut)}</td></tr>`).join('')}</tbody></table>` : ''}`;
 }
 
 /* ---------- laying + redraw ---------- */
-let raf = 0;
+const typeMap = () => Object.fromEntries(S.types.map(t => [t.id, t]));
+/** the bricks of one surface. Cached: only a surface whose outline, openings, fill or bricks changed is laid again. */
+function resultOf(s) {
+  const sig = JSON.stringify([s.outline, s.holes, s.fill, s.manual, gver]), c = results.get(s.id);
+  if (c && c.sig === sig) return c.res;
+  const bad = !okRing(s.outline) || selfIntersects(s.outline);
+  let res = null, area = 0;
+  if (!bad) {
+    const surf = { ...s, holes: fitHoles(s.outline, s.holes || []) };   // an opening that sticks out of the wall is cut to the wall
+    area = polyArea(surf.outline, surf.holes);
+    res = s.fill.mode === 'manual' ? manualResult(s.manual, typeMap()) : fillMix(surf, S.types, s.fill);   // Q3: manual mode = only hand-placed bricks
+  }
+  results.set(s.id, { sig, res, area });
+  return res;
+}
+/** building mode: walls, floors and roofs follow the rooms; the visitor's edits to them are kept */
+function syncDerived() {
+  if (!isBuilding() || S.building.rooms.some(r => !okRing(r.outline) || selfIntersects(r.outline))) return;
+  const was = S.surface || {}, depth = f => (S.types.find(t => t.id === (f.types || [])[0]) || S.types[0]).height;
+  S.surfaces = buildSurfaces({ building: S.building, surfaces: S.surfaces }, { fill: freshFill, thick: depth });
+  offs = explodeOffsets(S.surfaces, S.building, 1, Math.max(...S.types.map(t => t.height)));
+  if (!S.surfaces.some(s => s.id === S.active)) {
+    // the picked wall moved with its room: find it again by name, else fall back to the first floor
+    const again = S.surfaces.find(s => s.name === was.name) || S.surfaces.find(s => s.kind === 'floor') || S.surfaces[0];
+    S.active = again.id; editZone = editHole = null;
+  }
+}
+let raf = 0, surfKey = '';
 function recompute() {
   raf = 0;
-  const sf = S.surface;
-  invalid = sf.outline.length < 3 || selfIntersects(sf.outline);
-  result = invalid ? null : sf.fill.mode === 'manual' ? manualResult(sf.manual, typeMap()) : fillMix(sf, S.types, sf.fill);   // Q3: manual mode = only hand-placed bricks
+  const sf0 = S.surface;
+  invalid = isBuilding() ? S.building.rooms.some(r => !okRing(r.outline) || selfIntersects(r.outline)) : !okRing(sf0.outline) || selfIntersects(sf0.outline);
+  if (!invalid) syncDerived();
+  const sf = S.surface, ids = new Set(S.surfaces.map(s => s.id));
+  for (const id of [...results.keys()]) if (!ids.has(id)) results.delete(id);
+  for (const s of S.surfaces) resultOf(s);
+  const c = results.get(sf.id);
+  result = invalid || !c ? null : c.res;
   topH = Math.max(typeOf().height, ...(result ? result.layers.map(l => l.type.height) : [0])) + 4;
   buildFloor(); buildBricks(); updateSummary(); renderMixNote();
+  const key = S.surfaces.map(s => s.id + s.name).join('|') + '|' + S.active;
+  if (key !== surfKey) { surfKey = key; renderBuildingUI(); }
 }
 const schedule = () => { if (!raf) raf = requestAnimationFrame(recompute); };
 function shapeChanged(structural) {
   save();
-  if (structural) { renderDots(); buildLabels(); } else syncDotValues();
+  if (structural) { renderDots(); buildLabels(); if (isBuilding()) renderBuildingUI(); } else syncDotValues();
   syncShapeFields(); buildFloor(); schedule();
 }
 function everythingChanged() {
-  syncUnitLabels(); renderTypes(); syncBrickFields(); renderDots(); syncShapeFields(); buildLabels(); save(); recompute(); dirty = true;
+  if (isBuilding() && !invalid) syncDerived();
+  syncModeUI(); syncUnitLabels(); renderTypes(); syncBrickFields(); renderDots(); syncShapeFields(); buildLabels(); renderBuildingUI(); save(); recompute(); dirty = true;
 }
 
-/* ---------- dot editing on the 3D floor ---------- */
-const ray = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit = new THREE.Vector3();
-function ground(e) {
+/* ---------- dot editing on the surface being edited ---------- */
+const ray = new THREE.Raycaster(), flat0 = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit = new THREE.Vector3(), invM = new THREE.Matrix4();
+function aimRay(e) {
   const r = canvas.getBoundingClientRect();
   camera.updateMatrixWorld();
   ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
-  if (!ray.ray.intersectPlane(plane, hit)) return null;
-  return [clamp(snap(hit.x), -100000, 100000), clamp(snap(-hit.z), -100000, 100000)];
 }
+/** pointer -> [x, y] in mm on the surface being edited (its own plane: the floor, or the wall seen from the front), unsnapped */
+function localHit(e) {
+  aimRay(e);
+  const q = ray.ray.clone().applyMatrix4(invM.copy(activeFrame.matrix).invert());
+  return q.intersectPlane(flat0, hit) ? [hit.x, -hit.z] : null;
+}
+function ground(e) {
+  const p = localHit(e);
+  return p && [clamp(snap(p[0]), -100000, 100000), clamp(snap(p[1]), -100000, 100000)];
+}
+/** pointer -> plan [x, y] on the ground (blueprint view) */
+function planHit(e) { aimRay(e); return ray.ray.intersectPlane(flat0, hit) ? [hit.x, -hit.z] : null; }
 const local = e => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
 function pickDot(e) {
   const [x, y] = local(e); let best = -1, bd = 16;
@@ -326,7 +529,7 @@ let drag = -1, down = null;
 canvas.addEventListener('pointerdown', e => {
   if (e.button === 2) { down = { x: e.clientX, y: e.clientY, right: true }; return; }
   if (e.button !== 0) return;
-  const i = editOn ? pickDot(e) : -1;
+  const i = canDots() && !drawWall ? pickDot(e) : -1;
   if (i >= 0) { drag = i; controls.enabled = false; canvas.setPointerCapture(e.pointerId); e.preventDefault(); return; }
   down = { x: e.clientX, y: e.clientY };
 });
@@ -334,12 +537,14 @@ canvas.addEventListener('pointermove', e => {
   if (drag >= 0) {
     const p = ground(e);
     if (p) { eo()[drag] = p; shapeChanged(false); }
-  } else if (editOn) canvas.style.cursor = pickDot(e) >= 0 ? 'grab' : 'crosshair';
+  } else if (canDots() && !drawWall) canvas.style.cursor = pickDot(e) >= 0 ? 'grab' : 'crosshair';
 });
 canvas.addEventListener('pointerup', e => {
   if (drag >= 0) { drag = -1; controls.enabled = true; shapeChanged(true); return; }
-  if (!down || down.right || !editOn || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) { down = null; return; }
+  if (!down || down.right || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) { down = null; return; }
   down = null;
+  if (clickBuilding(e)) return;
+  if (!canDots()) return;
   const p = ground(e), o = eo();
   if (!p) return;
   if (o.length >= 60) return toast('That is plenty of dots');
@@ -351,10 +556,10 @@ canvas.addEventListener('contextmenu', e => {
   e.preventDefault();
   const moved = down && down.right && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5;
   down = null;
-  if (!editOn || moved) return;
+  if (!canDots() || moved) return;
   const i = pickDot(e), o = eo();
   if (i < 0) return;
-  if (o.length <= 3) return toast('A floor needs at least 3 dots');
+  if (o.length <= 3) return toast('An outline needs at least 3 dots');
   o.splice(i, 1); shapeChanged(true);
 });
 
@@ -372,27 +577,33 @@ $('qd-dots').addEventListener('change', e => {
   }
   shapeChanged(true);
 });
+const wallShape = (name, w, h) => {
+  const R = v => Math.round(v / 10) * 10;
+  const pts = name === 'gable' ? [[0, 0], [w, 0], [w, h * .7], [w / 2, h], [0, h * .7]] : name === 'lean' ? [[0, 0], [w, 0], [w, h], [0, h * .6]] : rect(0, 0, w, h);
+  return pts.map(([x, y]) => [R(x), R(y)]);
+};
+const refit = () => { const sf = S.surface; if (sf.kind === 'wall') sf.holes = fitHoles(sf.outline, sf.holes); };
 for (const id of ['qd-w', 'qd-l']) $(id).addEventListener('change', () => {
-  if (editZone != null) setEdit(null);
-  const w = parseLen($('qd-w').value, U(), true), h = parseLen($('qd-l').value, U(), true), b = bbox(S.surface.outline);
+  if (editZone != null || editHole != null) setEdit(null);
+  const w = parseLen($('qd-w').value, U(), true), h = parseLen($('qd-l').value, U(), true), o = ol(), b = bbox(o);
   if (!w || !h || w > 100000 || h > 100000) { toast('Could not read that number'); return syncShapeFields(); }
-  S.surface.outline = S.surface.outline.map(([x, y]) => [Math.round(b.x0 + (x - b.x0) * w / (b.w || 1)), Math.round(b.y0 + (y - b.y0) * h / (b.h || 1))]);
-  shapeChanged(true); frame();
+  setOl(o.map(([x, y]) => [Math.round(b.x0 + (x - b.x0) * w / (b.w || 1)), Math.round(b.y0 + (y - b.y0) * h / (b.h || 1))]));
+  refit(); shapeChanged(true); frame();
 });
-document.querySelectorAll('[data-shape]').forEach(btn => btn.addEventListener('click', () => {
-  if (editZone != null) setEdit(null);
-  const w = parseLen($('qd-w').value, U(), true) || 4000, h = parseLen($('qd-l').value, U(), true) || 3000;
-  S.surface.outline = presetShape(btn.dataset.shape, clamp(w, 300, 100000), clamp(h, 300, 100000));
-  shapeChanged(true); frame();
+document.querySelectorAll('[data-shape],[data-wshape]').forEach(btn => btn.addEventListener('click', () => {
+  if (editZone != null || editHole != null) setEdit(null);
+  const wall = btn.dataset.wshape != null, w = parseLen($('qd-w').value, U(), true) || (wall ? 4800 : 4000), h = parseLen($('qd-l').value, U(), true) || (wall ? 2400 : 3000);
+  setOl(wall ? wallShape(btn.dataset.wshape, clamp(w, 300, 100000), clamp(h, 300, 100000)) : presetShape(btn.dataset.shape, clamp(w, 300, 100000), clamp(h, 300, 100000)));
+  refit(); shapeChanged(true); frame();
 }));
 
 /* ---------- brick + fill controls ---------- */
 const fill = () => S.surface.fill;
 $('qd-type').addEventListener('change', e => { const v = e.target.value; fill().types = mixOf() === 'none' ? [v] : [v, ...fill().types.filter(x => x !== v)]; syncBrickFields(); save(); recompute(); });
-$('qd-color').addEventListener('input', e => { typeOf().color = e.target.value; save(); buildBricks(); });
+$('qd-color').addEventListener('input', e => { typeOf().color = e.target.value; cver++; save(); buildBricks(); });
 $('qd-height').addEventListener('change', e => {
   const v = parseLen(e.target.value, U(), false);
-  if (!v || v < 10 || v > 300) toast('Thickness must be between 10 and 300 mm'); else typeOf().height = v;
+  if (!v || v < 10 || v > 300) toast('Thickness must be between 10 and 300 mm'); else { typeOf().height = v; cver++; }
   syncBrickFields(); save(); recompute();
 });
 $('qd-spacing').addEventListener('change', e => {
@@ -469,10 +680,10 @@ function renderMixNote() { // why a mix did not apply, shown under the mix contr
   $('qd-mix-zonebtn').hidden = !(msg && mix !== 'zones');
 }
 function setEdit(i) {
-  editZone = i; editOn = true; $('qd-edit').setAttribute('aria-pressed', 'true'); $('qd-hint').hidden = false;
-  $('qd-hint').textContent = i == null ? 'Click the floor to add a dot. Drag a dot to move it. Right-click a dot to delete it.' : `Zone ${i + 1}: click to add a dot, drag a dot to move it, right-click a dot to delete it. Press Done drawing when finished.`;
-  renderDots(); buildLabels(); buildFloor(); renderMix(); dirty = true;
+  editZone = i; editHole = null; editOn = true; $('qd-edit').setAttribute('aria-pressed', 'true'); $('qd-hint').hidden = false; editRefresh();
 }
+function setHole(i) { editHole = i; editZone = null; editOn = true; $('qd-edit').setAttribute('aria-pressed', 'true'); $('qd-hint').hidden = false; editRefresh(); }
+function editRefresh() { $('qd-hint').textContent = hintFor(); syncModeUI(); renderDots(); buildLabels(); buildFloor(); renderMix(); renderOpenings(); dirty = true; }
 function startMix(mix) {
   const f = fill(), main = typeOf(), sib = siblings(main);
   if (editZone != null) setEdit(null);
@@ -490,7 +701,7 @@ function startMix(mix) {
   syncBrickFields(); save(); recompute();
 }
 function addZone() {
-  const f = fill(), b = bbox(S.surface.outline), R = v => Math.round(v / 10) * 10, x = b.x0 + b.w * .25, y = b.y0 + b.h * .25, w = b.w * .5, h = b.h * .5;
+  const f = fill(), b = bbox(ol()), R = v => Math.round(v / 10) * 10, x = b.x0 + b.w * .25, y = b.y0 + b.h * .25, w = b.w * .5, h = b.h * .5;
   const other = (S.types.find(t => t.id !== typeOf().id) || typeOf()).id;
   f.zones.push({ outline: [[R(x), R(y)], [R(x + w), R(y)], [R(x + w), R(y + h)], [R(x), R(y + h)]], fill: { mode: 'repeat', types: [other], spacing: f.spacing, angle: 0, pattern: 'herringbone', cell: 0 } });
   setEdit(f.zones.length - 1);
@@ -511,20 +722,20 @@ $('qd-zones').addEventListener('change', e => {
   const t = S.types.find(x => x.id === z.fill.types[0]) || typeOf();
   if (k === 'type') { z.fill.types = [e.target.value]; z.fill.cell = 0; }
   else if (k === 'mode') setMode(z.fill, e.target.value);
-  else if (k === 'gap') { const v = parseLen(e.target.value, U(), false); if (v == null || v > 50) toast('The gap must be between 0 and 50 mm'); else t.gap = v; }
+  else if (k === 'gap') { const v = parseLen(e.target.value, U(), false); if (v == null || v > 50) toast('The gap must be between 0 and 50 mm'); else { t.gap = v; gver++; } }
   renderMix(); save(); recompute();
 });
 $('qd-zones').addEventListener('input', e => {
   if (e.target.dataset.k !== 'color') return;
   const z = fill().zones[+e.target.closest('[data-z]').dataset.z], t = z && S.types.find(x => x.id === z.fill.types[0]);
-  if (t) { t.color = e.target.value; save(); buildBricks(); }
+  if (t) { t.color = e.target.value; cver++; save(); buildBricks(); }
 });
 function rowsChanged(e) { // colour, parts and gap of the bricks in a patches / pattern table
   const row = e.target.closest('[data-t]'), t = row && S.types.find(x => x.id === row.dataset.t), k = e.target.dataset.k, f = fill();
   if (!t) return;
-  if (k === 'color') { if (e.type === 'input') { t.color = e.target.value; save(); buildBricks(); } return; }
+  if (k === 'color') { if (e.type === 'input') { t.color = e.target.value; cver++; save(); buildBricks(); } return; }
   if (e.type !== 'change') return;
-  if (k === 'gap') { const v = parseLen(e.target.value, U(), false); if (v == null || v > 50) toast('The gap must be between 0 and 50 mm'); else t.gap = v; }
+  if (k === 'gap') { const v = parseLen(e.target.value, U(), false); if (v == null || v > 50) toast('The gap must be between 0 and 50 mm'); else { t.gap = v; gver++; } }
   if (k === 'parts') {
     const n = Math.round(+e.target.value); f.ratio[t.id] = Number.isFinite(n) ? clamp(n, 0, 100000) : 0;
     const main = typeOf();
@@ -542,14 +753,19 @@ $('qd-accent').addEventListener('change', e => { fill().types = [typeOf().id, e.
 /* ---------- toolbar + settings ---------- */
 $('qd-edit').addEventListener('click', e => {
   editOn = !editOn; e.currentTarget.setAttribute('aria-pressed', editOn);
-  $('qd-hint').hidden = !editOn; canvas.style.cursor = editOn ? 'crosshair' : 'grab'; buildFloor(); dirty = true;
+  canvas.style.cursor = editOn ? 'crosshair' : 'grab'; syncModeUI(); buildFloor(); dirty = true;
 });
 $('qd-view').addEventListener('click', e => {
   topView = !topView; e.currentTarget.setAttribute('aria-pressed', topView); controls.enableRotate = !topView; frame();
 });
+// The request form is a separate dialog (built later). It listens for this event and calls preventDefault() to say it took over.
+$('qd-request').addEventListener('click', () => {
+  if (document.dispatchEvent(new CustomEvent('qd:request', { cancelable: true, detail: { design: S } }))) toast('The request form is not ready yet. Please call us and we will take your design.');
+});
 $('qd-reset').addEventListener('click', () => {
   if (!confirm('Start again with a plain rectangle? Your changes will be lost.')) return;
-  S = fresh(); everythingChanged(); frame();
+  place.off(); S = fresh(); editZone = editHole = null; drawWall = null; topView = false; bview = prevView = 'plan'; explodeK = explodeT = 0; results.clear();
+  everythingChanged(); frame();
 });
 const dlgSet = $('qd-dlg-settings');
 $('qd-settings').addEventListener('click', () => {
@@ -558,8 +774,9 @@ $('qd-settings').addEventListener('click', () => {
   dlgSet.showModal();
 });
 dlgSet.addEventListener('close', () => {
-  const u = dlgSet.querySelector('[name=units]:checked');
+  const u = dlgSet.querySelector('[name=units]:checked'), m = dlgSet.querySelector('[name=mode]:checked');
   if (u && u.value !== S.units) { S.units = u.value; everythingChanged(); }
+  if (m && m.value !== S.mode) switchMode(m.value);
 });
 
 /* ---------- design your own brick (small 2D editor in a dialog) ---------- */
@@ -616,7 +833,7 @@ $('qd-brick-save').addEventListener('click', () => {
   // ponytail: solved on the main thread (budget 2 s, usually under 150 ms); move to a Worker if it ever janks
   const sol = solve(t.outline); t.cells = sol.cells; t.cellMsg = sol.message;
   if (!sol.cells.length && bd.pts.length <= MAX_VERTS && !bd.rep) return repairUi('offer', sol.message + ' Press Make it interlock to look for a nearby shape that does, or save it as drawn.');   // first press only; the second saves as drawn
-  S.types.push(t); fill().types = [t.id]; fill().mix = 'none';
+  S.types.push(t); gver++; fill().types = [t.id]; fill().mix = 'none';
   if (sol.cells.length) { fill().mode = 'tessellate'; fill().cell = 0; }
   else toast(sol.message || 'This shape has no interlock.');
   dlgBrick.close(); renderTypes(); syncBrickFields(); save(); recompute();
@@ -649,31 +866,38 @@ dlgBrick.addEventListener('close', () => repairUi('off'));
 /* ===== END "Make it interlock" ===== */
 
 /* ---------- tutorial ---------- */
-const STEPS = [
-  ['#qd-settings', 'Settings: switch between metric and imperial units.'],
+const STEPS = [   // a step whose button is not on screen in this mode is left out of the tour
+  ['#qd-settings', 'Settings: switch between metric and imperial units, and between designing a Floor, a Wall or a whole Building.'],
   ['#qd-edit', 'Edit dots: click the floor to add a dot, drag a dot to move it, right-click a dot to delete it. The floor is highlighted in green.'],
   ['#qd-place', 'Place bricks: lay every brick yourself. Click to place one, right-click a brick to remove it. R or the mouse wheel turns it 15 degrees, hold Ctrl for 1 degree. Snap lines it up with its neighbours, Free puts it exactly where you point. Green means it interlocks, red means it overlaps. Ctrl+Z undoes, Ctrl+Y redoes.'],
   ['#qd-view', 'Top view looks straight down on the floor. Press it again for the 3D view. Drag to turn the view, scroll to zoom.'],
+  ['#qd-b-plan', 'Blueprint: your building seen from above. Add rooms, drag their dots, type exact lengths. Turn off Edit dots, then click a wall to open it or a room to pick its floor.'],
+  ['#qd-b-house', '3D house: your whole building. Click any wall, floor or roof to edit it with the brick tools.'],
+  ['#qd-explode', 'Break the house apart: pulls the walls, floors and roofs away from each other so you can see every part.'],
+  ['#qd-p-building', 'Rooms and walls: add as many rooms as you like, set the wall height and draw interior walls. A wall between two rooms is shared. Every floor, wall and roof is listed here: click one to edit it.'],
   ['#qd-p-shape', 'Pick a ready-made shape, or type exact distances between the dots.'],
+  ['#qd-p-open', 'Doors and windows: add one, then type where it sits and how big it is, or draw its corners. Bricks are cut around it, so fewer are needed.'],
   ['#qd-p-bricks', 'Choose a brick, its colour, the gap and how the bricks are laid. You can design your own brick shape too.'],
-  ['#qd-p-est', 'Your rough price appears here. When you are happy, send us the design and we will give you a proper quote.'],
+  ['#qd-p-est', 'Your design: the area and the number of bricks of each kind, for every part. When you are happy, press Request a quote and a person will work out the exact price.'],
   ['#qd-reset', 'Start again clears everything.'],
 ];
-let step = -1;
+let step = -1, tour = [];
 const tip = $('qd-tip');
+const onScreen = ([sel]) => { const el = document.querySelector(sel); return !!el && !el.closest('[hidden]'); };
 function showStep(i) {
   document.querySelectorAll('.qd-spot').forEach(e => e.classList.remove('qd-spot'));
-  if (i >= STEPS.length) { step = -1; tip.hidden = true; return; }
+  if (i === 0) tour = STEPS.filter(onScreen);
+  if (i >= tour.length) { step = -1; tip.hidden = true; return; }
   step = i;
-  const el = document.querySelector(STEPS[i][0]);
+  const el = document.querySelector(tour[i][0]);
   el.classList.add('qd-spot'); el.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
-  $('qd-tip-text').textContent = STEPS[i][1];
-  $('qd-tip-next').textContent = i === STEPS.length - 1 ? 'Done' : 'Next';
+  $('qd-tip-text').textContent = tour[i][1];
+  $('qd-tip-next').textContent = i === tour.length - 1 ? 'Done' : 'Next';
   tip.style.left = '50%'; tip.style.bottom = '16px'; tip.style.transform = 'translateX(-50%)'; tip.hidden = false;
   $('qd-tip-next').focus({ preventScroll: true });
 }
 $('qd-tip-next').addEventListener('click', () => showStep(step + 1));
-$('qd-tip-skip').addEventListener('click', () => showStep(STEPS.length));
+$('qd-tip-skip').addEventListener('click', () => showStep(tour.length));
 $('qd-help').addEventListener('click', () => showStep(0));
 const dlgTut = $('qd-dlg-tut');
 dlgTut.addEventListener('close', () => { if (dlgTut.returnValue === 'yes') showStep(0); });
@@ -681,18 +905,235 @@ try {
   if (!localStorage.getItem('quoteTut')) { localStorage.setItem('quoteTut', '1'); setTimeout(() => dlgTut.showModal(), 500); }
 } catch { /* storage blocked: skip the first-visit prompt, the Tutorial button still works */ }
 
-/* ---------- price list from the server (falls back to the built-in numbers) ---------- */
-if (window.CALLBACK_URL) {
-  fetch(window.CALLBACK_URL + '?action=baseline').then(r => r.json()).then(j => {
-    if (j && j.baseline) { BL = { ...DEFAULT_BASELINE, ...j.baseline, placeholder: false }; updateSummary(); }
-  }).catch(() => { /* offline or not published yet */ });
+/* ===== BEGIN wall and building modes (Q4). building.js holds the maths (derived walls, placement, exploded view) and is tested in Node. =====
+   Wall mode: one wall standing in 3D, edited in its own vertical plane, with openings (doors and windows) as holes.
+   Building mode: rooms drawn on a blueprint (plan view), walls derived from the room edges, a floor and a flat roof per room.
+   bview: 'plan' = blueprint, 'house' = 3D with click-to-pick, 'focus' = one picked surface edited with the normal tools. */
+let drawWall = null;   // blueprint: an interior wall is being drawn, {a: first click or null}
+const floorIdOf = sf => 'floor:' + (sf.room || (sf.rooms && sf.rooms[0]) || (S.building.rooms[0] && S.building.rooms[0].id));
+const surfOf = id => S.surfaces.find(s => s.id === id);
+
+function hintFor() {
+  const sf = S.surface;
+  if (drawWall) return drawWall.a ? 'Click where the interior wall ends.' : 'Click where the interior wall starts. Corners of rooms are snapped to.';
+  if (editZone != null) return `Zone ${editZone + 1}: click to add a dot, drag a dot to move it, right-click a dot to delete it. Press Done drawing when finished.`;
+  if (editHole != null) return `Opening ${editHole + 1}: click to add a dot, drag a dot to move it, right-click a dot to delete it. Press Done drawing when finished.`;
+  if (isBuilding() && bview === 'house') return 'Click any wall, floor or roof to edit it with the brick tools. Drag to turn the house, scroll to zoom. Use Break the house apart to see inside.';
+  if (isBuilding() && bview === 'plan') return 'Blueprint: click inside a room to pick it, click near its edge to add a dot, drag a dot to move it. Turn off Edit dots, then click a wall to open it.';
+  if (sf.kind === 'wall') return derivedWall() ? 'This wall follows the rooms. Add doors and windows, or draw zones, with the panel on the right.' : 'Click the wall to add a dot. Drag a dot to move it. Right-click a dot to delete it. Add doors and windows with the panel on the right.';
+  return 'Click the floor to add a dot. Drag a dot to move it. Right-click a dot to delete it.';
 }
+const kindName = { floor: 'floor', wall: 'wall', roof: 'roof' };
+/** show the controls that belong to the mode and view */
+function syncModeUI() {
+  const b = isBuilding(), sf = S.surface, wall = sf.kind === 'wall', focus = b && bview === 'focus', house = b && bview === 'house', dw = derivedWall();
+  $('qd-b-plan').hidden = $('qd-b-house').hidden = $('qd-explode').hidden = !b;
+  $('qd-b-plan').setAttribute('aria-pressed', b && (bview === 'plan' || (focus && prevView === 'plan')));
+  $('qd-b-house').setAttribute('aria-pressed', b && (house || (focus && prevView === 'house')));
+  $('qd-explode').setAttribute('aria-pressed', explodeT > 0);
+  $('qd-back').hidden = !focus; $('qd-back').textContent = prevView === 'house' ? 'Back to the 3D house' : 'Back to the blueprint';
+  $('qd-view').hidden = b && !focus; $('qd-view').setAttribute('aria-pressed', topView);
+  $('qd-edit').hidden = house; $('qd-edit').setAttribute('aria-pressed', editOn);
+  const pb = $('qd-place'); if (pb) pb.hidden = house;
+  $('qd-p-building').hidden = !b;
+  $('qd-p-open').hidden = !wall;
+  $('qd-p-shape').hidden = house || (dw && editZone == null && editHole == null);
+  $('qd-shape-tools').hidden = b ? wall : false;
+  $('qd-shapes-floor').hidden = wall; $('qd-shapes-wall').hidden = !(wall && !b);
+  $('qd-shape-h').textContent = b ? 'Shape of this room' : wall ? 'Shape of the wall' : 'Shape of the floor';
+  $('qd-w-t').textContent = wall ? 'Length' : 'Width'; $('qd-l-t').textContent = wall ? 'Height' : 'Length';
+  $('qd-bricks-h').textContent = b ? 'Bricks for: ' + sf.name : '2. Bricks';
+  if (!place.isOn()) { $('qd-hint').textContent = hintFor(); $('qd-hint').hidden = !(editOn || house || drawWall); }
+  if (wall) renderOpenings();
+}
+
+function renderBuildingUI() {
+  renderOpenings();
+  if (!isBuilding()) return;
+  const b = S.building, f = document.activeElement;
+  $('qd-wallh').value = toField(b.wallHeight, U());
+  $('qd-sname').value = S.surface.name;
+  $('qd-rooms').innerHTML = b.rooms.map(r => `<div class="qd-room${r.id === S.surface.room ? ' on' : ''}" data-r="${esc(r.id)}"><input data-k="name" value="${esc(r.name)}" maxlength="40" aria-label="Room name">
+    <span class="qd-note">${fmtArea(polyArea(r.outline), U())}</span><span class="qd-row"><button type="button" class="qd-chip" data-act="sel">Edit</button><button type="button" class="qd-chip" data-act="del"${b.rooms.length < 2 ? ' disabled' : ''}>Remove</button></span></div>`).join('');
+  const cell = (k, v, l) => `<label>${l} <input data-k="${k}" value="${toField(v, U())}" inputmode="decimal" size="5" aria-label="${l}"></label>`;
+  $('qd-fwalls').innerHTML = b.walls.map((w, i) => `<div class="qd-room" data-f="${i}"><strong>Interior wall ${i + 1}</strong>${cell('a0', w.a[0], 'From across')}${cell('a1', w.a[1], 'From up')}${cell('b0', w.b[0], 'To across')}${cell('b1', w.b[1], 'To up')}
+    <span class="qd-row"><button type="button" class="qd-chip" data-act="del">Remove</button></span></div>`).join('');
+  $('qd-fwall-add').textContent = drawWall ? 'Cancel drawing' : 'Draw an interior wall';
+  const group = (kind, title) => { const l = S.surfaces.filter(s => s.kind === kind); return l.length ? `<p class="qd-note"><strong>${title}</strong></p><div class="qd-row">${l.map(s => `<button type="button" class="qd-chip" data-sid="${esc(s.id)}" aria-pressed="${s.id === S.active}">${esc(s.name)}</button>`).join('')}</div>` : ''; };
+  $('qd-surfs').innerHTML = group('floor', 'Floors') + group('wall', 'Walls') + group('roof', 'Roofs');
+  if (f && f.id && $(f.id)) $(f.id).focus({ preventScroll: true });
+}
+
+/* openings: doors and windows are holes in a wall */
+function renderOpenings() {
+  const sf = S.surface;
+  if (!sf || sf.kind !== 'wall') return;
+  if ($('qd-opens').contains(document.activeElement)) return;   // do not pull the field away from someone typing
+  $('qd-opens').innerHTML = sf.holes.map((h, i) => {
+    const bb = bbox(h), on = i === editHole, field = (k, v, l) => `<label>${l} <input data-k="${k}" value="${toField(v, U())}" inputmode="decimal" size="5"></label>`;
+    return `<div class="qd-zone${on ? ' on' : ''}" data-h="${i}"><strong>Opening ${i + 1}</strong>` +
+      (isRect(h) ? field('s', bb.x0, 'From the left') + field('w', bb.w, 'Width') + field('sill', bb.y0, 'Up from the floor') + field('h', bb.h, 'Height') : '<span class="qd-note">Drawn by hand</span>') +
+      `<span class="qd-row"><button type="button" class="qd-chip" data-act="edit" aria-pressed="${on}">${on ? 'Done drawing' : 'Draw its corners'}</button><button type="button" class="qd-chip" data-act="del">Remove</button></span></div>`;
+  }).join('');
+  $('qd-opens-empty').hidden = sf.holes.length > 0;
+}
+function addOpening(kind) {
+  const sf = S.surface, bb = bbox(sf.outline), w = OPENINGS[kind].w, taken = sf.holes.map(bbox);
+  let s = (bb.w - w) / 2;
+  for (let x = 300; x + w + 300 <= bb.w; x += 100) if (!taken.some(t => x < t.x1 + 300 && x + w + 300 > t.x0)) { s = x; break; }
+  const ring = openingRing(kind, Math.round(s / 10) * 10, bb.w, bb.h);
+  if (!ring) return toast('This wall is too low for that');
+  sf.holes.push(ring); save(); renderOpenings(); recompute();
+}
+$('qd-open-door').addEventListener('click', () => addOpening('door'));
+$('qd-open-window').addEventListener('click', () => addOpening('window'));
+$('qd-opens').addEventListener('click', e => {
+  const b = e.target.closest('button'), row = e.target.closest('[data-h]');
+  if (!b || !row) return;
+  const i = +row.dataset.h, sf = S.surface;
+  if (b.dataset.act === 'edit') setHole(editHole === i ? null : i);
+  else if (b.dataset.act === 'del') { if (editHole != null) setHole(null); sf.holes.splice(i, 1); save(); renderOpenings(); recompute(); }
+});
+$('qd-opens').addEventListener('change', e => {
+  const row = e.target.closest('[data-h]'), sf = S.surface, i = row && +row.dataset.h;
+  if (!row || !sf.holes[i]) return;
+  const v = {}; for (const inp of row.querySelectorAll('input')) v[inp.dataset.k] = parseLen(inp.value, U(), true);
+  if (Object.values(v).some(x => x == null) || v.w < 100 || v.h < 100) { toast('Could not read that number'); return renderOpenings(); }
+  sf.holes[i] = rect(Math.round(Math.max(0, v.s)), Math.round(Math.max(0, v.sill)), Math.round(v.w), Math.round(v.h));
+  document.activeElement.blur(); save(); renderOpenings(); buildFloor(); recompute();
+});
+
+/* the mode, and what is shown in building mode */
+function switchMode(m) {
+  if (m === S.mode || !['floor', 'wall', 'building'].includes(m)) return;
+  place.off(); editZone = editHole = null; drawWall = null; topView = false;
+  S.stash[S.mode] = { surfaces: S.surfaces, active: S.active };
+  S.mode = m;
+  const st = S.stash[m];
+  S.surfaces = st ? st.surfaces : m === 'wall' ? [wallSurface()] : m === 'floor' ? [floorSurface()] : [];
+  S.active = st ? st.active : S.surfaces[0] ? S.surfaces[0].id : '';
+  if (m === 'building') {
+    if (!S.building.rooms.length) S.building = addRoom(S.building, 'Room 1', rect(0, 0, 4000, 3000));
+    bview = prevView = 'plan'; explodeK = explodeT = 0; syncDerived();
+    if (!S.surface || S.surface.kind !== 'floor') S.active = S.surfaces.find(s => s.kind === 'floor').id;
+  }
+  everythingChanged(); frame();
+}
+function setView(v) {
+  if (!isBuilding()) return;
+  place.off(); editZone = editHole = null; drawWall = null;
+  if (v === 'plan' && S.surface.kind !== 'floor') S.active = floorIdOf(S.surface);
+  if (v !== 'focus') prevView = v;
+  bview = v; everythingChanged(); frame();
+}
+function selectSurface(id, focus = true) {
+  const s = surfOf(id);
+  if (!s) return;
+  place.off(); editZone = editHole = null; drawWall = null;
+  S.active = id;
+  if (focus && !(bview === 'plan' && s.kind === 'floor')) { if (bview !== 'focus') prevView = bview; bview = 'focus'; }   // a floor is edited right in the blueprint
+  everythingChanged(); frame();
+}
+const roomAt = p => S.building.rooms.filter(r => inRing(p, r.outline)).sort((a, b) => polyArea(a.outline) - polyArea(b.outline))[0];
+function snapPlan(p) {   // an interior wall snaps to room corners and to the ends of other interior walls
+  let best = [snap(p[0]), snap(p[1])], bd = 150;
+  for (const c of [...S.building.rooms.flatMap(r => r.outline), ...S.building.walls.flatMap(w => [w.a, w.b])]) { const d = Math.hypot(c[0] - p[0], c[1] - p[1]); if (d < bd) { bd = d; best = [c[0], c[1]]; } }
+  return best;
+}
+function pickSurface(e) {   // 3D house: the surface under the pointer
+  aimRay(e); scene.updateMatrixWorld(true);
+  const hits = ray.intersectObjects([...nodes.values()].filter(n => n.group.visible && n.pick).map(n => n.pick), false);
+  if (hits.length) selectSurface(hits[0].object.userData.sid, true);
+}
+function selectPlan(e, p) {   // blueprint with Edit dots off: a wall near the pointer opens, else the room under it is picked
+  const [x, y] = local(e), H = S.building.wallHeight; let best = null, bd = 12;
+  for (const w of deriveWalls(S.building)) {
+    const a = projWorld(w.a, H), b = projWorld(w.b, H), dx = b[0] - a[0], dy = b[1] - a[1];
+    const t = clamp(((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1), 0, 1), d = Math.hypot(a[0] + t * dx - x, a[1] + t * dy - y);
+    if (d < bd) { bd = d; best = w; }
+  }
+  if (best) return selectSurface('wall:' + best.key, true);
+  const room = roomAt(p);
+  if (room) selectSurface('floor:' + room.id, false);
+}
+/** a click on the canvas in building mode; true if it was used (so it does not also add a dot) */
+function clickBuilding(e) {
+  if (!isBuilding()) return false;
+  if (bview === 'house') { pickSurface(e); return true; }
+  if (bview !== 'plan') return false;
+  const p = planHit(e);
+  if (!p) return true;
+  if (drawWall) {
+    const q = snapPlan(p);
+    if (!drawWall.a) drawWall.a = q;
+    else if (Math.hypot(q[0] - drawWall.a[0], q[1] - drawWall.a[1]) < 300) return toast('That wall is too short'), true;
+    else { S.building.walls.push({ a: drawWall.a, b: q }); drawWall = null; everythingChanged(); return true; }
+    $('qd-hint').textContent = hintFor(); return true;
+  }
+  if (!canDots()) { selectPlan(e, p); return true; }
+  const room = roomAt(p), cur = roomOfSurf(S.surface);
+  if (room && cur && room.id !== cur.id && !inRing(p, cur.outline)) { selectSurface('floor:' + room.id, false); return true; }
+  return false;
+}
+function addDefaultRoom() {
+  const b = S.building;
+  if (b.rooms.length >= 30) return toast('That is plenty of rooms');
+  const bb = bbox(b.rooms.flatMap(r => r.outline));
+  S.building = addRoom(b, 'Room ' + (b.rooms.length + 1), rect(Math.round(bb.x1), Math.round(bb.y0), 3000, 3000));   // next to the others, sharing a wall
+  place.off(); editZone = editHole = null; bview = prevView = 'plan';
+  S.active = 'floor:' + S.building.rooms[S.building.rooms.length - 1].id;
+  everythingChanged(); frame();
+}
+$('qd-room-add').addEventListener('click', addDefaultRoom);
+$('qd-rooms').addEventListener('click', e => {
+  const b = e.target.closest('button'), row = e.target.closest('[data-r]');
+  if (!b || !row) return;
+  if (b.dataset.act === 'sel') { if (bview !== 'plan') { prevView = bview = 'plan'; } selectSurface('floor:' + row.dataset.r, false); frame(); }
+  else if (b.dataset.act === 'del' && S.building.rooms.length > 1) {
+    S.building.rooms = S.building.rooms.filter(r => r.id !== row.dataset.r);
+    if (S.surface.room === row.dataset.r || (S.surface.rooms || []).includes(row.dataset.r)) S.active = '';
+    editZone = editHole = null; if (bview === 'focus') bview = prevView; everythingChanged(); frame();
+  }
+});
+$('qd-rooms').addEventListener('change', e => {
+  const row = e.target.closest('[data-r]'), r = row && S.building.rooms.find(x => x.id === row.dataset.r);
+  if (!r || e.target.dataset.k !== 'name') return;
+  r.name = e.target.value.trim().slice(0, 40) || r.name; save(); dirty = true;
+});
+$('qd-wallh').addEventListener('change', e => {
+  const v = parseLen(e.target.value, U(), true);
+  if (v == null || v < 1000 || v > 10000) toast('Walls must be between 1 m and 10 m high'); else S.building.wallHeight = Math.round(v);
+  everythingChanged(); frame();
+});
+$('qd-sname').addEventListener('change', e => { const v = e.target.value.trim().slice(0, 40); if (v) S.surface.name = v; save(); renderBuildingUI(); updateSummary(); syncModeUI(); });
+$('qd-fwall-add').addEventListener('click', () => {
+  if (drawWall) drawWall = null; else { if (bview !== 'plan') setView('plan'); drawWall = { a: null }; }
+  renderBuildingUI(); $('qd-hint').textContent = hintFor(); $('qd-hint').hidden = false;
+});
+$('qd-fwalls').addEventListener('click', e => {
+  const b = e.target.closest('button'), row = e.target.closest('[data-f]');
+  if (b && row && b.dataset.act === 'del') { S.building.walls.splice(+row.dataset.f, 1); everythingChanged(); }
+});
+$('qd-fwalls').addEventListener('change', e => {
+  const row = e.target.closest('[data-f]'), w = row && S.building.walls[+row.dataset.f], k = e.target.dataset.k, v = parseSigned(e.target.value);
+  if (!w || !k) return;
+  if (v == null || Math.abs(v) > 100000) { toast('Could not read that number'); return renderBuildingUI(); }
+  (k[0] === 'a' ? w.a : w.b)[+k[1]] = Math.round(v); everythingChanged();
+});
+for (const id of ['qd-surfs', 'qd-est']) $(id).addEventListener('click', e => { const b = e.target.closest('[data-sid]'); if (b) selectSurface(b.dataset.sid, true); });
+$('qd-b-plan').addEventListener('click', () => setView('plan'));
+$('qd-b-house').addEventListener('click', () => setView('house'));
+$('qd-back').addEventListener('click', () => setView(prevView));
+$('qd-explode').addEventListener('click', () => {
+  if (bview !== 'house') { setView('house'); explodeT = 1; } else explodeT = explodeT ? 0 : 1;
+  syncModeUI();
+});
+/* ===== END wall and building modes ===== */
 
 /* ===== BEGIN manual brick place mode (Q3). place.js holds the maths and is tested in Node; this block is only page wiring. =====
    "Place by hand" is a fill mode (fill.mode === 'manual'): the visitor lays EVERY brick, nothing is auto-laid and nothing is cut.
-   Stored as S.surface.manual = [{type, x, y, rot}] (mm, degrees); the bricks, counts and price are recomputed from it. The only
+   Stored as S.surface.manual = [{type, x, y, rot}] (mm, degrees); the bricks and counts are recomputed from it. The only
    refusal is overlapping another placed brick. Manual mode coexists with the mix controls: they are hidden while it is on. */
-const typeMap = () => Object.fromEntries(S.types.map(t => [t.id, t]));
 function initPlaceMode(ctx) {
   const { THREE, scene, stage, canvas, camera, controls, $ } = ctx, r2 = v => Math.round(v * 100) / 100;
   const group = new THREE.Group(); scene.add(group);
@@ -720,15 +1161,13 @@ function initPlaceMode(ctx) {
   const showAngle = a => { chip.textContent = 'Angle ' + +norm360(a).toFixed(1) + '°'; };
   showAngle(0);
 
-  const where = e => { // pointer -> millimetres on the floor plane
-    const r = canvas.getBoundingClientRect(), ray = new THREE.Raycaster(), hv = new THREE.Vector3();
-    camera.updateMatrixWorld();
-    ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
-    return ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hv) ? [Math.max(-1e5, Math.min(1e5, hv.x)), Math.max(-1e5, Math.min(1e5, -hv.z))] : null;
+  const where = e => { // pointer -> millimetres on the surface being edited (its own plane)
+    const p = ctx.localHit(e);
+    return p ? [Math.max(-1e5, Math.min(1e5, p[0])), Math.max(-1e5, Math.min(1e5, p[1]))] : null;
   };
   function placeLabel() {
     if (!last || !ghost || !ghost.visible || label.hidden) return;
-    const v = new THREE.Vector3(last.pose.x, ctx.typeOf().height + 8, -last.pose.y).project(camera);
+    const v = new THREE.Vector3(last.pose.x, ctx.typeOf().height + 8, -last.pose.y).applyMatrix4(ctx.frame().matrix).project(camera);
     label.style.left = (v.x + 1) / 2 * stage.clientWidth + 'px'; label.style.top = (1 - v.y) / 2 * stage.clientHeight + 'px';
   }
   controls.addEventListener('change', placeLabel);
@@ -758,7 +1197,7 @@ function initPlaceMode(ctx) {
     if (v) ctx.leaveZone();                      // zone drawing and placing cannot both be active
     if (v && !isManual()) { modeSel.value = 'manual'; modeSel.dispatchEvent(new Event('change')); }   // the page's own handler lays nothing and recomputes
     if (v && ctx.isEdit()) $('qd-edit').click();   // dot editing and placing both use the pointer
-    hint.textContent = v ? 'Place every brick yourself: click to place one. R or the wheel turns it 15°, hold Ctrl for 1° (Alt + wheel zooms). Snap lines it up with its neighbours; switch to Free for any angle. Right-click a brick to remove it.' : hintText;
+    hint.textContent = v ? 'Place every brick yourself: click to place one. R or the wheel turns it 15°, hold Ctrl for 1° (Alt + wheel zooms). Snap lines it up with its neighbours; switch to Free for any angle. Right-click a brick to remove it.' : ctx.hintFor();
     hint.hidden = v ? false : !ctx.isEdit();
     if (!v) { hideGhost(); canvas.style.cursor = ctx.isEdit() ? 'crosshair' : 'grab'; } else canvas.style.cursor = 'cell';
   }
@@ -824,6 +1263,8 @@ function initPlaceMode(ctx) {
   });
 
   return { // called from recompute(): redraw the hand-placed bricks (only in manual mode), and leave place mode if the mode was changed elsewhere
+    isOn: () => on,
+    off() { if (on) setOn(false); },
     build() {
       ctx.clear(group);
       const sf = ctx.S().surface;
@@ -846,8 +1287,8 @@ function initPlaceMode(ctx) {
     },
   };
 }
-const place = initPlaceMode({ THREE, scene, stage, canvas, camera, controls, $, S: () => S, typeOf, save, recompute, toast, extrude, clear,
-  isEdit: () => editOn, isInvalid: () => invalid, leaveZone: () => { if (editZone != null) setEdit(null); }, markDirty: () => { dirty = true; } });
+const place = initPlaceMode({ THREE, scene: activeFrame, stage, canvas, camera, controls, $, S: () => S, typeOf, save, recompute, toast, extrude, clear, typeMap, localHit, hintFor, frame: () => activeFrame,
+  isEdit: () => editOn, isInvalid: () => invalid, leaveZone: () => { if (editZone != null) setEdit(null); if (editHole != null) setHole(null); }, markDirty: () => { dirty = true; } });
 /* ===== END manual brick place mode ===== */
 
 everythingChanged(); resize(); frame();

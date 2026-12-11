@@ -1,11 +1,13 @@
 // Wall and building mode core: derive walls from rooms, place every surface in 3D, exploded view. Pure (no DOM). Units: mm.
 //
-// Surface-local 2D coordinates (s, t) map into the world (X right, Y UP, Z toward the viewer; plan x -> X, plan y -> Z):
-//   world = origin + s*u + t*v         place = { origin:[x,y,z], rotation:[u, v, n] }   (u, v, n unit vectors)
+// Surface-local 2D coordinates (s, t) map into the world (X right, Y UP, Z toward the viewer). The plan has y UP like the
+// floor editor, so plan (x, y) -> world (x, ., -y):
+//   world = origin + s*u + t*v         place = { origin:[x,y,z], rotation:[u, v, n] }   (u, v, n unit vectors, u x v = n)
 //   n is the OUTWARD (front) face; the slab of bricks extends from the place plane back along -n by the brick depth.
 //   floor: (s,t) = plan (x,y), n up, top face at Y=0.   roof: same outline, top face at Y = wallHeight + thickness.
 //   wall:  s runs along the wall (to the right when you look at it from the n side), t is height (up).
 // Walls sit on the room edge line; the plane is moved out by thick/2 so the slab is centred on that line.
+// `thick` (a number, or a function of a surface's fill) is the brick depth; the designer passes the depth of the surface's brick.
 import pc from '../vendor/polygon-clipping.esm.js';
 import { ringArea, polyArea, rect, bbox } from './geom.js';
 
@@ -75,11 +77,11 @@ function mk(a, b, n, rooms, refs, free) {
 }
 
 /** 3D placement of a floor or roof of the given height (top face Y) */
-export const flatPlace = y => ({ origin: [0, y, 0], rotation: [[1, 0, 0], [0, 0, 1], [0, 1, 0]] });
+export const flatPlace = y => ({ origin: [0, y, 0], rotation: [[1, 0, 0], [0, 0, -1], [0, 1, 0]] });
 /** 3D placement of a wall on the plan segment a->b, front face toward plan normal n (unit) */
 export function wallPlace(a, b, n, thick = 0) {
-  const u = [n[1], 0, -n[0]], e0 = dot(sub(b, a), [u[0], u[2]]) > 0 ? a : b;   // s = 0 end
-  return { origin: [e0[0] + n[0] * thick / 2, 0, e0[1] + n[1] * thick / 2], rotation: [u, [0, 1, 0], [n[0], 0, n[1]]] };
+  const w = [n[0], 0, -n[1]], u = [w[2], 0, -w[0]], e0 = dot(sub(b, a), [u[0], -u[2]]) > 0 ? a : b;   // s = 0 end
+  return { origin: [e0[0] + n[0] * thick / 2, 0, -(e0[1] + n[1] * thick / 2)], rotation: [u, [0, 1, 0], w] };
 }
 /** a lone wall standing at the origin, viewed from +Z (wall mode) */
 export const standingPlace = () => ({ origin: [0, 0, 0], rotation: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] });
@@ -111,28 +113,34 @@ export function fitHoles(outline, holes) {
  * Order: floors, walls, roofs. ponytail: a wall whose both ends move AND whose room gets a new vertex loses its edits.
  */
 export function buildSurfaces(design, opts = {}) {
-  const b = design.building, H = b.wallHeight, thick = opts.thick || 60, old = design.surfaces || [];
-  const byId = new Map(old.map(s => [s.id, s])), used = new Set(), fresh = () => structuredClone(opts.fill || {});
+  const b = design.building, H = b.wallHeight, old = design.surfaces || [];
+  const thickOf = fill => (typeof opts.thick === 'function' ? opts.thick(fill) : opts.thick || 60);
+  const byId = new Map(old.map(s => [s.id, s])), used = new Set(), fresh = kind => structuredClone(typeof opts.fill === 'function' ? opts.fill(kind) : opts.fill || {});
   const pick = (id, refs = []) => {
     let s = byId.get(id);
     if (!s || used.has(s)) s = old.find(o => !used.has(o) && o.kind === 'wall' && (o.refs || []).some(r => refs.includes(r)));
     if (s) used.add(s);
     return s;
   };
-  const take = (s, rest) => { const o = { ...s, ...rest }; o.holes = fitHoles(o.outline, s.holes); return o; };
-  const make = (id, kind, name, rest) => { const s = pick(id, rest.refs); return s ? take(s, { id, kind, ...rest }) : { id, kind, name, holes: [], fill: fresh(), ...rest }; };
+  // holes are only re-fitted when the outline changed, so dragging a corner of a door does not reshuffle its points
+  const take = (s, rest) => { const o = { ...s, ...rest }; o.holes = JSON.stringify(s.outline) === JSON.stringify(o.outline) ? s.holes : fitHoles(o.outline, s.holes); return o; };
+  const make = (id, kind, name, rest) => {
+    const s = pick(id, rest.refs), fill = s ? s.fill : fresh(kind), r = { ...rest, place: rest.place(thickOf(fill)) };
+    return s ? take(s, { id, kind, ...r }) : { id, kind, name, holes: [], fill, ...r };
+  };
   const floors = [], roofs = [];
   b.rooms.forEach((r, i) => {
     const id = roomId(r, i), out = r.outline.map(p => [...p]), nm = r.name || 'Room ' + (i + 1);
-    floors.push(make('floor:' + id, 'floor', nm + ' floor', { outline: out, place: flatPlace(0), room: id }));
-    roofs.push(make('roof:' + id, 'roof', nm + ' roof', { outline: out.map(p => [...p]), place: flatPlace(H + thick), room: id }));
+    floors.push(make('floor:' + id, 'floor', nm + ' floor', { outline: out, place: () => flatPlace(0), room: id }));
+    roofs.push(make('roof:' + id, 'roof', nm + ' roof', { outline: out.map(p => [...p]), place: th => flatPlace(H + th), room: id }));
   });
   const dw = deriveWalls(b);
   for (const w of dw) { const s = byId.get('wall:' + w.key); if (s && !used.has(s)) { used.add(s); w.prev = s; } }   // exact matches first
   for (const w of dw) if (!w.prev) w.prev = pick('wall:' + w.key, w.refs);
   const walls = dw.map(w => {
-    const rest = { id: 'wall:' + w.key, kind: 'wall', outline: wallOutline(w.length, H), place: wallPlace(w.a, w.b, w.n, thick), key: w.key, refs: w.refs, rooms: w.rooms };
-    return w.prev ? take(w.prev, rest) : { name: null, holes: [], fill: fresh(), ...rest };
+    const rest = { id: 'wall:' + w.key, kind: 'wall', outline: wallOutline(w.length, H), key: w.key, refs: w.refs, rooms: w.rooms };
+    const fill = w.prev ? w.prev.fill : fresh('wall'), place = wallPlace(w.a, w.b, w.n, thickOf(fill));
+    return w.prev ? take(w.prev, { ...rest, place }) : { name: null, holes: [], fill, ...rest, place };
   });
   const names = new Set(walls.map(w => w.name).filter(Boolean)); let n = 0;
   for (const w of walls) if (!w.name) { while (names.has('Wall ' + ++n)); w.name = 'Wall ' + n; names.add(w.name); }
@@ -163,7 +171,7 @@ export function slabsOverlap(p, q) {
 export function explodeOffsets(surfaces, building, k = 1, thick = 60) {
   const all = building.rooms.flatMap(r => r.outline).concat((building.walls || []).flatMap(w => [w.a, w.b]));
   if (!all.length) return {};
-  const bb = bbox(all), cx = bb.x0 + bb.w / 2, cz = bb.y0 + bb.h / 2, D = Math.max(0.6 * building.wallHeight, 600), F = 0.5, out = {};
+  const bb = bbox(all), cx = bb.x0 + bb.w / 2, cz = -(bb.y0 + bb.h / 2), D = Math.max(0.6 * building.wallHeight, 600), F = 0.5, out = {};
   for (const s of surfaces) {
     const q = bbox(slab(s, thick).ring), dy = s.kind === 'floor' ? -D : s.kind === 'roof' ? D : 0;
     out[s.id] = [(q.x0 + q.w / 2 - cx) * F * k, dy * k, (q.y0 + q.h / 2 - cz) * F * k];

@@ -37,7 +37,6 @@
 .qd-est table{width:100%;border-collapse:collapse;font-size:.9rem}
 .qd-est td,.qd-est th{padding:4px 0;text-align:left;border-bottom:1px solid var(--line)}
 .qd-est td:last-child,.qd-est th:last-child{text-align:right}
-.qd-est .total td{font-weight:700;font-size:1.05rem;border-bottom:0}
 .qd-big{font:600 1.7rem var(--font-head);color:var(--green-900);margin:0}
 .qd-range{color:var(--muted);margin:0 0 var(--s1)}
 .qd-disclaimer{font-size:.85rem;color:var(--muted);border-left:3px solid var(--accent);padding-left:10px;margin:var(--s2) 0 var(--s1)}
@@ -67,6 +66,23 @@
 .qd-repair{border-top:1px solid var(--line);margin-top:var(--s1);padding-top:4px}
 /* off-floor note under the estimate (manual mode) */
 .qd-off{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:var(--s1) 0}
+.qd-room{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:8px 0;font-size:.9rem}
+.qd-room.on{border-color:var(--green-700);box-shadow:0 0 0 2px rgba(39,129,58,.25)}
+.qd-room>strong{flex:1 0 100%}
+.qd-room input:not([type=color]){min-width:0;width:100%;max-width:11em}
+.qd-room label input{width:5em}
+.qd-room .qd-row{margin:0}
+.qd-room .qd-note{margin:0}
+#qd-surfs .qd-row{margin:4px 0 var(--s1)}
+#qd-surfs .qd-chip{min-height:34px}
+.qd-label--room{background:rgba(255,255,255,.75);color:var(--green-900);font-size:13px}
+.qd-label--room.on{background:var(--green-700);color:var(--white)}
+.qd-link{background:none;border:0;padding:0;font:inherit;color:var(--green-700);text-decoration:underline;cursor:pointer;text-align:left}
+.qd-surfs{margin-top:var(--s2)}
+.qd-sw{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px;border:1px solid rgba(0,0,0,.25)}
+.qd-request{display:block;width:100%;min-height:52px;font-size:1.1rem;margin-top:var(--s2);cursor:pointer}
+.qd-surfs caption{text-align:left;color:var(--muted);font-size:.82rem;padding-bottom:4px}
+.qd-surfs th{font-weight:600;font-size:.82rem}
 @media(max-width:959px){
   .qd-main{grid-template-columns:1fr}
   .qd-stage{position:relative;top:0;height:64vh}
