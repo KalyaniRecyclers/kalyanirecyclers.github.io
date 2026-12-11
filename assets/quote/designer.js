@@ -4,6 +4,7 @@ import { OrbitControls } from '../vendor/OrbitControls.js';
 import { PRESET_TYPES, presetShape, bbox, perimeter, polyArea, normalize, rect, selfIntersects } from './geom.js';
 import { estimate, mixSummary, DEFAULT_BASELINE, rupees } from './estimate.js';
 import { fillMix, sharedFootprint, MOTIFS } from './mix.js';
+import { manualResult, brickRing, chooseGhost, pick, turnBy, norm360 } from './place.js';
 import { solve } from './tiler.js';
 import { fmtLen, fmtArea, toField, unitName, parseLen } from './units.js';
 
@@ -30,6 +31,7 @@ function normFill(d) {
   if (!MOTIFS.some(m => m.id === f.motif)) f.motif = 'flower';
   if (!(f.motifN >= 2)) f.motifN = 4;
   f.zones = (Array.isArray(f.zones) ? f.zones : []).filter(z => z && Array.isArray(z.outline) && z.outline.length >= 3 && z.outline.every(okPt) && z.fill && has((z.fill.types || [])[0]));
+  d.surface.manual = (Array.isArray(d.surface.manual) ? d.surface.manual : []).filter(m => m && has(m.type) && [m.x, m.y, m.rot].every(Number.isFinite));   // hand-placed bricks (manual mode)
   return d;
 }
 function load() {
@@ -119,7 +121,7 @@ function buildFloor() {
   const pts = o.map(p => new THREE.Vector3(p[0], top(), -p[1]));
   const line = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: invalid ? 0xc62828 : 0x14401f }));
   line.renderOrder = 5; floorGroup.add(line);
-  if (S.surface.fill.mix === 'zones') S.surface.fill.zones.forEach((z, i) => {
+  if (S.surface.fill.mix === 'zones' && S.surface.fill.mode !== 'manual') S.surface.fill.zones.forEach((z, i) => {
     const zp = z.outline.map(p => new THREE.Vector3(p[0], top() + 1, -p[1])), bad = selfIntersects(z.outline), on = i === editZone;
     const zl = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(zp), new THREE.LineBasicMaterial({ color: bad ? 0xc62828 : on ? 0xe65100 : 0x1565c0 }));
     zl.renderOrder = 6; floorGroup.add(zl);
@@ -135,6 +137,7 @@ function buildFloor() {
 
 const brickMat = new THREE.MeshStandardMaterial({ roughness: .85, metalness: 0 }); brickMat.shared = true;
 function buildBricks() {
+  place.build();   // Q3: hand-placed bricks (manual mode) live in their own group
   clear(brickGroup);
   if (!result || result.tooMany) { dirty = true; return; }
   let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, one = new THREE.Vector3(1, 1, 1), M = new THREE.Matrix4();
@@ -239,7 +242,7 @@ function syncBrickFields() {
   $('qd-cell').innerHTML = cells.map((c, i) => `<option value="${i}">${esc(c.name)}</option>`).join('');
   $('qd-cell').value = Math.min(f.cell | 0, Math.max(0, cells.length - 1));
   const b = bbox(t.outline), rectLike = t.outline.length === 4;
-  $('qd-lay-note').textContent =
+  $('qd-lay-note').textContent = f.mode === 'manual' ? `You place every brick yourself, so nothing is laid for you. Brick size ${fmtLen(b.w, U(), false)} x ${fmtLen(b.h, U(), false)} x ${fmtLen(t.height, U(), false)}` :
     f.mode === 'pattern' && !rectLike && !solved ? 'Patterns need a rectangular brick. This one is laid as running bond.' :
     f.mode === 'tessellate' && !t.lattice && !rectLike && !solved ? (t.cellMsg || 'This shape has no interlock, so it is laid on a straight grid. Check the gaps.') :
     solved && (f.mode === 'tessellate' || f.mode === 'pattern') ? 'These bricks interlock with each other. Pick another choice to change how they fit together.' :
@@ -256,7 +259,7 @@ function updateSummary() {
   $('qd-placeholder').hidden = !BL.placeholder;
   if (invalid || !result) { box.innerHTML = '<p>Fix the outline to see a price.</p>'; return; }
   if (result.tooMany) { box.innerHTML = '<p>That is too many bricks to show. Make the floor smaller or the bricks bigger.</p>'; return; }
-  const A = polyArea(o, sf.holes), c = result.total, used = Object.keys(result.counts), names = {};
+  const A = result.areaMm2 ?? polyArea(o, sf.holes), c = result.total, used = Object.keys(result.counts), names = {};
   const E = estimate([{ id: sf.id, name: sf.name, areaMm2: A, counts: result.counts }], Object.fromEntries(S.types.filter(t => used.includes(t.id)).map(t => [t.id, t])), BL);
   for (const t of S.types) names[t.id] = t.name;
   const row = (a, b, cls = '') => `<tr class="${cls}"><td>${a}</td><td>${b}</td></tr>`;
@@ -280,7 +283,7 @@ function recompute() {
   raf = 0;
   const sf = S.surface;
   invalid = sf.outline.length < 3 || selfIntersects(sf.outline);
-  result = invalid ? null : fillMix(sf, S.types, sf.fill);
+  result = invalid ? null : sf.fill.mode === 'manual' ? manualResult(sf.manual, typeMap()) : fillMix(sf, S.types, sf.fill);   // Q3: manual mode = only hand-placed bricks
   topH = Math.max(typeOf().height, ...(result ? result.layers.map(l => l.type.height) : [0])) + 4;
   buildFloor(); buildBricks(); updateSummary(); renderMixNote();
 }
@@ -422,9 +425,10 @@ function typeRows(list, parts) { // colour, name, parts (patches only) and own g
 }
 function renderMix() {
   const f = fill(), mix = mixOf(), main = typeOf(), sib = siblings(main);
-  $('qd-mix').value = mix; $('qd-mix-ui').hidden = mix === 'none';
+  const man = f.mode === 'manual';   // manual mode: you place every brick, so the mix choices are hidden
+  $('qd-mix').value = mix; $('qd-mix').closest('label').hidden = man; $('qd-mix-ui').hidden = mix === 'none' || man;
   for (const k of ['patches', 'pattern', 'zones']) $('qd-mix-' + k).hidden = mix !== k;
-  $('qd-mode-wrap').hidden = mix === 'pattern' && f.motif !== 'course';
+  $('qd-mode-wrap').hidden = mix === 'pattern' && f.motif !== 'course' && !man;
   if (mix === 'patches') {
     $('qd-mix-rows').innerHTML = typeRows([main, ...sib], true);
     $('qd-seed').hidden = sib.length === 0;
@@ -615,6 +619,7 @@ $('qd-brick-save').addEventListener('click', () => {
 const STEPS = [
   ['#qd-settings', 'Settings: switch between metric and imperial units.'],
   ['#qd-edit', 'Edit dots: click the floor to add a dot, drag a dot to move it, right-click a dot to delete it. The floor is highlighted in green.'],
+  ['#qd-place', 'Place bricks: lay every brick yourself. Click to place one, right-click a brick to remove it. R or the mouse wheel turns it 15 degrees, hold Ctrl for 1 degree. Snap lines it up with its neighbours, Free puts it exactly where you point. Green means it interlocks, red means it overlaps.'],
   ['#qd-view', 'Top view looks straight down on the floor. Press it again for the 3D view. Drag to turn the view, scroll to zoom.'],
   ['#qd-p-shape', 'Pick a ready-made shape, or type exact distances between the dots.'],
   ['#qd-p-bricks', 'Choose a brick, its colour, the gap and how the bricks are laid. You can design your own brick shape too.'],
@@ -649,5 +654,146 @@ if (window.CALLBACK_URL) {
     if (j && j.baseline) { BL = { ...DEFAULT_BASELINE, ...j.baseline, placeholder: false }; updateSummary(); }
   }).catch(() => { /* offline or not published yet */ });
 }
+
+/* ===== BEGIN manual brick place mode (Q3). place.js holds the maths and is tested in Node; this block is only page wiring. =====
+   "Place by hand" is a fill mode (fill.mode === 'manual'): the visitor lays EVERY brick, nothing is auto-laid and nothing is cut.
+   Stored as S.surface.manual = [{type, x, y, rot}] (mm, degrees); the bricks, counts and price are recomputed from it. The only
+   refusal is overlapping another placed brick. Manual mode coexists with the mix controls: they are hidden while it is on. */
+const typeMap = () => Object.fromEntries(S.types.map(t => [t.id, t]));
+function initPlaceMode(ctx) {
+  const { THREE, scene, stage, canvas, camera, controls, $ } = ctx, r2 = v => Math.round(v * 100) / 100;
+  const group = new THREE.Group(); scene.add(group);
+  const label = document.createElement('div');
+  label.className = 'qd-label'; label.hidden = true; label.style.pointerEvents = 'none'; stage.appendChild(label);
+  const hint = $('qd-hint'), hintText = hint.textContent, modeSel = $('qd-mode');
+  let on = false, snapOn = true, rot = 0, ghost = null, ghostEdge = null, last = null, lastPt = null, pd = null;
+  modeSel.add(new Option('Place every brick by hand', 'manual'));
+  const isManual = () => ctx.S().surface.fill.mode === 'manual';
+
+  const mk = (id, text, title) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'qd-btn'; b.id = id; b.textContent = text; b.title = title; return b; };
+  const bPlace = mk('qd-place', 'Place bricks', 'Lay every brick by hand. Click to place one, right-click a placed brick to remove it.');
+  const bSnap = mk('qd-snap', 'Snap: on', 'Snap pulls the brick flush against the nearest brick edge. Free puts it exactly where the pointer is.');
+  const bRot = mk('qd-rot', 'Turn 15°', 'Turn the brick 15 degrees (keyboard: R, or the mouse wheel).');
+  const bFine = mk('qd-rot1', 'Turn 1°', 'Turn the brick 1 degree (keyboard: Ctrl + R, or Ctrl + mouse wheel).');
+  const bUndo = mk('qd-undo', 'Remove last', 'Remove the brick you placed last.');
+  const chip = document.createElement('span'); chip.id = 'qd-rotval'; chip.className = 'qd-chip'; chip.style.cssText = 'display:inline-flex;align-items:center;cursor:default';
+  chip.title = 'Angle of the brick'; chip.setAttribute('aria-live', 'polite');
+  bPlace.setAttribute('aria-pressed', 'false'); bSnap.setAttribute('aria-pressed', 'true');
+  const extras = [bSnap, bRot, bFine, chip, bUndo];
+  for (const b of extras) b.hidden = true;
+  $('qd-edit').after(bPlace, ...extras);
+  const showAngle = a => { chip.textContent = 'Angle ' + +norm360(a).toFixed(1) + '°'; };
+  showAngle(0);
+
+  const where = e => { // pointer -> millimetres on the floor plane
+    const r = canvas.getBoundingClientRect(), ray = new THREE.Raycaster(), hv = new THREE.Vector3();
+    camera.updateMatrixWorld();
+    ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
+    return ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hv) ? [Math.max(-1e5, Math.min(1e5, hv.x)), Math.max(-1e5, Math.min(1e5, -hv.z))] : null;
+  };
+  function placeLabel() {
+    if (!last || !ghost || !ghost.visible || label.hidden) return;
+    const v = new THREE.Vector3(last.pose.x, ctx.typeOf().height + 8, -last.pose.y).project(camera);
+    label.style.left = (v.x + 1) / 2 * stage.clientWidth + 'px'; label.style.top = (1 - v.y) / 2 * stage.clientHeight + 'px';
+  }
+  controls.addEventListener('change', placeLabel);
+  function hideGhost() { last = null; label.hidden = true; if (ghost) ghost.visible = ghostEdge.visible = false; showAngle(rot); ctx.markDirty(); }
+  function aim(e) { // move the ghost to the pointer; returns the judged ghost or null
+    lastPt = { clientX: e.clientX, clientY: e.clientY };
+    const c = where(e), sf = ctx.S().surface;
+    if (!c) { hideGhost(); return null; }
+    const t = ctx.typeOf(), g = chooseGhost({ type: t, types: typeMap(), cursor: c, rot, mode: snapOn ? 'snap' : 'free', manual: sf.manual || [], floor: sf, gap: sf.fill.spacing });
+    last = g;
+    if (!ghost) {
+      ghost = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ transparent: true, opacity: .65, depthWrite: false })); ghost.renderOrder = 6;
+      ghostEdge = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x14401f })); ghostEdge.renderOrder = 7;
+      scene.add(ghost, ghostEdge);
+    }
+    ghost.geometry.dispose(); ghost.geometry = ctx.extrude(g.ring, null, t.height + 8);
+    ghostEdge.geometry.dispose(); ghostEdge.geometry = new THREE.EdgesGeometry(ghost.geometry);
+    ghost.material.color.set(!g.ok ? 0xc62828 : g.interlock ? 0x2e9e4f : 0xf4f1e6);   // red = overlaps (refused), green = interlocks, cream = fine but just touching / free
+    ghost.visible = ghostEdge.visible = true;
+    label.textContent = !g.ok ? 'Overlaps another brick' : g.interlock ? 'interlocks' : g.off ? 'Off the floor' : '';
+    label.hidden = !label.textContent; showAngle(g.pose.rot); placeLabel(); ctx.markDirty();
+    return g;
+  }
+  function setOn(v) {
+    on = v; bPlace.setAttribute('aria-pressed', v);
+    for (const b of extras) b.hidden = !v;
+    if (v) ctx.leaveZone();                      // zone drawing and placing cannot both be active
+    if (v && !isManual()) { modeSel.value = 'manual'; modeSel.dispatchEvent(new Event('change')); }   // the page's own handler lays nothing and recomputes
+    if (v && ctx.isEdit()) $('qd-edit').click();   // dot editing and placing both use the pointer
+    hint.textContent = v ? 'Place every brick yourself: click to place one. R or the wheel turns it 15°, hold Ctrl for 1° (Alt + wheel zooms). Snap lines it up with its neighbours; switch to Free for any angle. Right-click a brick to remove it.' : hintText;
+    hint.hidden = v ? false : !ctx.isEdit();
+    if (!v) { hideGhost(); canvas.style.cursor = ctx.isEdit() ? 'crosshair' : 'grab'; } else canvas.style.cursor = 'cell';
+  }
+  const turn = d => { rot = norm360(rot + d); if (lastPt && on) aim(lastPt); else showAngle(rot); };
+  const save = () => { ctx.save(); ctx.recompute(); };
+
+  bPlace.addEventListener('click', () => setOn(!on));
+  $('qd-edit').addEventListener('click', () => { if (on && ctx.isEdit()) setOn(false); });   // runs after the editor's own handler
+  modeSel.addEventListener('change', () => { if (modeSel.value === 'manual') { if (!on) setOn(true); } else if (on) setOn(false); });   // after the page's own handler
+  bSnap.addEventListener('click', () => { snapOn = !snapOn; bSnap.textContent = 'Snap: ' + (snapOn ? 'on' : 'off'); bSnap.setAttribute('aria-pressed', snapOn); if (lastPt) aim(lastPt); });
+  bRot.addEventListener('click', () => turn(turnBy(1)));
+  bFine.addEventListener('click', () => turn(turnBy(1, { ctrl: true })));
+  bUndo.addEventListener('click', () => { const m = ctx.S().surface.manual; if (m && m.length) { m.pop(); save(); } });
+
+  canvas.addEventListener('pointermove', e => { if (!on) return; if (e.buttons) hideGhost(); else aim(e); });
+  canvas.addEventListener('pointerleave', () => { if (on) hideGhost(); });
+  canvas.addEventListener('pointerdown', e => { if (on) pd = { x: e.clientX, y: e.clientY, b: e.button }; });
+  canvas.addEventListener('pointercancel', () => { pd = null; });
+  canvas.addEventListener('pointerup', e => {
+    if (!on || !pd || pd.b !== 0 || e.button !== 0) return;
+    const moved = Math.hypot(e.clientX - pd.x, e.clientY - pd.y) > 5; pd = null;
+    if (moved) return;                                    // that was an orbit drag, not a click
+    const g = aim(e), sf = ctx.S().surface;
+    if (!g) return;
+    if (!g.ok) return ctx.toast('That spot is taken by another brick.');
+    sf.manual = sf.manual || [];
+    if (sf.manual.length >= 3000) return ctx.toast('That is plenty of hand-placed bricks.');
+    sf.manual.push({ type: ctx.typeOf().id, x: r2(g.pose.x), y: r2(g.pose.y), rot: r2(g.pose.rot) });
+    save(); aim(e);
+  });
+  canvas.addEventListener('contextmenu', e => {
+    if (!on) return;
+    e.preventDefault();
+    const moved = !pd || pd.b !== 2 || Math.hypot(e.clientX - pd.x, e.clientY - pd.y) > 5; pd = null;
+    const sf = ctx.S().surface, c = where(e);
+    if (moved || !c || !sf.manual) return;
+    const i = pick(sf.manual, typeMap(), c);
+    if (i >= 0) { sf.manual.splice(i, 1); save(); aim(e); }
+  });
+  stage.addEventListener('wheel', e => {                  // wheel turns 15 degrees, Ctrl + wheel 1 degree (so zoom is on the buttons and the right mouse drag)
+    if (!on || e.altKey || e.target !== canvas) return;   // Alt + wheel still zooms
+    e.preventDefault(); e.stopPropagation();
+    const d = e.deltaY || e.deltaX;                       // Shift + wheel can arrive as deltaX
+    if (d) turn(turnBy(d, { ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey && !!e.deltaY }));
+  }, { capture: true, passive: false });
+  document.addEventListener('keydown', e => {
+    if (!on || e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement && document.activeElement.tagName) || document.querySelector('dialog[open]')) return;
+    if (e.key === 'r' || e.key === 'R') { e.preventDefault(); turn(turnBy(1, { ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey })); }   // Ctrl+R: 1 degree, not a page reload
+    else if (e.key === 'Escape') setOn(false);
+  });
+
+  return { // called from recompute(): redraw the hand-placed bricks (only in manual mode), and leave place mode if the mode was changed elsewhere
+    build() {
+      ctx.clear(group);
+      if (on && !isManual()) setOn(false);
+      if (!isManual()) return ctx.markDirty();
+      const ty = typeMap();
+      for (const m of ctx.S().surface.manual || []) {
+        const t = ty[m.type];
+        if (!t) continue;
+        const geo = ctx.extrude(brickRing(t, m), null, t.height);
+        group.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: t.color, roughness: .85 })),
+          new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color: 0x14401f })));
+      }
+      ctx.markDirty();
+    },
+  };
+}
+const place = initPlaceMode({ THREE, scene, stage, canvas, camera, controls, $, S: () => S, typeOf, save, recompute, toast, extrude, clear,
+  isEdit: () => editOn, leaveZone: () => { if (editZone != null) setEdit(null); }, markDirty: () => { dirty = true; } });
+/* ===== END manual brick place mode ===== */
 
 everythingChanged(); resize(); frame();
