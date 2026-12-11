@@ -48,7 +48,7 @@
 <p class="lead">Draw the shape, pick the bricks and see a rough price straight away. Happy with it? Send it to us for a proper quote.</p>    </div>
   </div>
 </section>
-<link rel="stylesheet" href="/assets/quote/quote.css?v=82cd6f1f">
+<link rel="stylesheet" href="/assets/quote/quote.css?v=aa1cb421">
 <section class="qd" id="qd" aria-label="Floor designer">
   <noscript><p class="qd-card">The designer needs JavaScript. Please call us instead: <a href="tel:+919819225823">+91 98192 25823</a>, <a href="tel:+919845065810">+91 98450 65810</a>.</p></noscript>
   <div class="qd-bar" role="toolbar" aria-label="Designer tools">
@@ -97,7 +97,7 @@
           <label>Thickness <input id="qd-height" inputmode="decimal" size="5"> <span class="qd-u-small"></span></label>
           <button type="button" class="qd-chip" id="qd-newbrick">Design a new brick</button>
         </div>
-        <label class="qd-field">How to lay them
+        <label class="qd-field" id="qd-mode-wrap">How to lay them
           <select id="qd-mode">
             <option value="repeat">Grid: straight rows and columns</option>
             <option value="bond">Running bond: every row shifted half a brick</option>
@@ -116,6 +116,35 @@
           <label>Turn the pattern <input id="qd-angle" inputmode="decimal" size="4"> degrees</label>
         </div>
         <p class="qd-note" id="qd-lay-note"></p>
+        <label class="qd-field">Use more than one kind of brick?
+          <select id="qd-mix">
+            <option value="none">No, one kind of brick</option>
+            <option value="zones">Zones: draw areas, each with its own brick</option>
+            <option value="patches">Patches: clusters of other bricks, by ratio</option>
+            <option value="pattern">Pattern: flowers, herringbone, a different row</option>
+          </select>
+        </label>
+        <div id="qd-mix-ui" hidden>
+          <p class="qd-warn" id="qd-mix-warn" role="status" hidden></p>
+          <button type="button" class="qd-chip" id="qd-mix-zonebtn" hidden>Use zones instead</button>
+          <div id="qd-mix-patches" hidden>
+            <p class="qd-note">Parts: 10 of one brick and 2 of another gives about 5 to 1. The price counts every kind.</p>
+            <div id="qd-mix-rows"></div>
+            <button type="button" class="qd-chip" id="qd-seed">Shuffle the patches</button>
+          </div>
+          <div id="qd-mix-pattern" hidden>
+            <label class="qd-field">Pattern <select id="qd-motif"></select></label>
+            <label class="qd-field" id="qd-motif-n-wrap">Every how many rows? <input id="qd-motif-n" inputmode="numeric" size="3"></label>
+            <label class="qd-field" id="qd-accent-wrap">Second brick (same shape as the first) <select id="qd-accent"></select></label>
+            <div id="qd-pat-rows"></div>
+          </div>
+          <div id="qd-mix-zones" hidden>
+            <p class="qd-note" id="qd-zones-empty">No zones yet.</p>
+            <div id="qd-zones"></div>
+            <button type="button" class="qd-chip" id="qd-zone-add">Add a zone</button>
+            <p class="qd-note">A zone is an area drawn on the floor. Zones are laid first, the rest of the floor gets the brick above. Where zones overlap, the earlier zone wins.</p>
+          </div>
+        </div>
       </div>
       <div class="qd-card" id="qd-p-est">
         <h2>3. Rough price</h2>
@@ -172,12 +201,13 @@
 
 <script type="importmap">{"imports":{
   "three":"/assets/vendor/three.module.min.js",
-  "/assets/quote/geom.js":"/assets/quote/geom.js?v=273c4b45",
+  "/assets/quote/geom.js":"/assets/quote/geom.js?v=7032abd5",
   "/assets/quote/units.js":"/assets/quote/units.js?v=81e43071",
-  "/assets/quote/estimate.js":"/assets/quote/estimate.js?v=b560160b",
-  "/assets/quote/tiler.js":"/assets/quote/tiler.js?v=4d4c8be6"
+  "/assets/quote/estimate.js":"/assets/quote/estimate.js?v=ba543461",
+  "/assets/quote/tiler.js":"/assets/quote/tiler.js?v=4d4c8be6",
+  "/assets/quote/mix.js":"/assets/quote/mix.js?v=6a97f8c1"
 }}</script>
-<script type="module" src="/assets/quote/designer.js?v=948c7903"></script></div>
+<script type="module" src="/assets/quote/designer.js?v=f96d103f"></script></div>
 </main>
 
 <footer class="site-footer">

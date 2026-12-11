@@ -50,4 +50,6 @@ export function estimate(surfaces, types, bl = DEFAULT_BASELINE) {
   return { perType: Object.values(perType), perSurface, bricks, plasticKg, brickCost, extras, contingency, discountPct: pct, discount, gst, total,
     low: total * (1 - bl.rangePct / 100), high: total * (1 + bl.rangePct / 100) };
 }
-export const rupees = n => '₹' + Math.round(n).toLocaleString('en-IN');
+/** "10 A : 2 B : 100 C" for a mix: bricks laid per type (whole + cut), in the order of perType */
+export const mixSummary = (perType, names) => perType.filter(p => p.used > 0).map(p => `${p.used.toLocaleString('en-IN')} ${names[p.id] || p.id}`).join(' : ');
+export const rupees =n => '₹' + Math.round(n).toLocaleString('en-IN');

@@ -55,7 +55,7 @@
           <label>Thickness <input id="qd-height" inputmode="decimal" size="5"> <span class="qd-u-small"></span></label>
           <button type="button" class="qd-chip" id="qd-newbrick">Design a new brick</button>
         </div>
-        <label class="qd-field">How to lay them
+        <label class="qd-field" id="qd-mode-wrap">How to lay them
           <select id="qd-mode">
             <option value="repeat">Grid: straight rows and columns</option>
             <option value="bond">Running bond: every row shifted half a brick</option>
@@ -74,6 +74,35 @@
           <label>Turn the pattern <input id="qd-angle" inputmode="decimal" size="4"> degrees</label>
         </div>
         <p class="qd-note" id="qd-lay-note"></p>
+        <label class="qd-field">Use more than one kind of brick?
+          <select id="qd-mix">
+            <option value="none">No, one kind of brick</option>
+            <option value="zones">Zones: draw areas, each with its own brick</option>
+            <option value="patches">Patches: clusters of other bricks, by ratio</option>
+            <option value="pattern">Pattern: flowers, herringbone, a different row</option>
+          </select>
+        </label>
+        <div id="qd-mix-ui" hidden>
+          <p class="qd-warn" id="qd-mix-warn" role="status" hidden></p>
+          <button type="button" class="qd-chip" id="qd-mix-zonebtn" hidden>Use zones instead</button>
+          <div id="qd-mix-patches" hidden>
+            <p class="qd-note">Parts: 10 of one brick and 2 of another gives about 5 to 1. The price counts every kind.</p>
+            <div id="qd-mix-rows"></div>
+            <button type="button" class="qd-chip" id="qd-seed">Shuffle the patches</button>
+          </div>
+          <div id="qd-mix-pattern" hidden>
+            <label class="qd-field">Pattern <select id="qd-motif"></select></label>
+            <label class="qd-field" id="qd-motif-n-wrap">Every how many rows? <input id="qd-motif-n" inputmode="numeric" size="3"></label>
+            <label class="qd-field" id="qd-accent-wrap">Second brick (same shape as the first) <select id="qd-accent"></select></label>
+            <div id="qd-pat-rows"></div>
+          </div>
+          <div id="qd-mix-zones" hidden>
+            <p class="qd-note" id="qd-zones-empty">No zones yet.</p>
+            <div id="qd-zones"></div>
+            <button type="button" class="qd-chip" id="qd-zone-add">Add a zone</button>
+            <p class="qd-note">A zone is an area drawn on the floor. Zones are laid first, the rest of the floor gets the brick above. Where zones overlap, the earlier zone wins.</p>
+          </div>
+        </div>
       </div>
       <div class="qd-card" id="qd-p-est">
         <h2>3. Rough price</h2>
@@ -133,6 +162,7 @@
   "/assets/quote/geom.js":"{{ asset('/assets/quote/geom.js') }}",
   "/assets/quote/units.js":"{{ asset('/assets/quote/units.js') }}",
   "/assets/quote/estimate.js":"{{ asset('/assets/quote/estimate.js') }}",
-  "/assets/quote/tiler.js":"{{ asset('/assets/quote/tiler.js') }}"
+  "/assets/quote/tiler.js":"{{ asset('/assets/quote/tiler.js') }}",
+  "/assets/quote/mix.js":"{{ asset('/assets/quote/mix.js') }}"
 }}</script>
 <script type="module" src="{{ asset('/assets/quote/designer.js') }}"></script>

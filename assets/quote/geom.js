@@ -102,15 +102,16 @@ export function layout(type, fill) {
  * A full brick k sits at translate(shapes[k], x, y) in the rotated frame; cut pieces are already in world coordinates.
  */
 export function fillSurface(surface, type, fill) {
-  const ang = (fill.angle || 0) * Math.PI / 180, [cx, cy] = centroid(surface.outline);
+  // surface.ref (optional) is the outline whose box and centre anchor the lattice, so pieces of one region line up
+  const ref = surface.ref || surface.outline, ang = (fill.angle || 0) * Math.PI / 180, [cx, cy] = centroid(ref);
   const outline = rotate(surface.outline, -ang, cx, cy), holes = (surface.holes || []).map(h => rotate(h, -ang, cx, cy));
-  const cell = layout(type, fill), { a, b } = cell, bb = bbox(outline);
+  const cell = layout(type, fill), { a, b } = cell, bb = bbox(outline), rb = surface.ref ? bbox(rotate(ref, -ang, cx, cy)) : bb;
   const out = { frame: { ang, cx, cy }, shapes: cell.bricks, full: [], cut: [], counts: { full: 0, cut: 0 }, tooMany: false };
   const det = a[0] * b[1] - a[1] * b[0];
   if (outline.length < 3 || Math.abs(det) < 1e-6) return out;
   if (Math.abs(bb.w * bb.h / det) * cell.bricks.length > MAX_BRICKS) { out.tooMany = true; return out; }
   // lattice index range that can touch the surface (cell extent included)
-  const ext = bbox(cell.bricks.flat()), ox = bb.x0, oy = bb.y0;
+  const ext = bbox(cell.bricks.flat()), ox = rb.x0, oy = rb.y0;
   const tx0 = bb.x0 - ext.x1 - ox, tx1 = bb.x1 - ext.x0 - ox, ty0 = bb.y0 - ext.y1 - oy, ty1 = bb.y1 - ext.y0 - oy;
   let i0 = Infinity, i1 = -Infinity, j0 = Infinity, j1 = -Infinity;
   for (const [px, py] of [[tx0, ty0], [tx1, ty0], [tx0, ty1], [tx1, ty1]]) {
@@ -134,14 +135,14 @@ export function fillSurface(surface, type, fill) {
       if (x1 < bb.x0 || x0 > bb.x1 || y1 < bb.y0 || y0 > bb.y1) continue;
       const ring = translate(cell.bricks[k], tx, ty);
       if (!edges.some(e => e[2] >= x0 && e[0] <= x1 && e[3] >= y0 && e[1] <= y1)) {
-        if (inside(ring[0])) { out.full.push({ k, x: tx, y: ty }); out.counts.full++; }
+        if (inside(ring[0])) { out.full.push({ k, x: tx, y: ty, i, j }); out.counts.full++; }
         continue;
       }
       let res; try { res = pc.intersection(poly, [ring]); } catch { continue; }
       const A = areas[k], pieces = res.map(p => [p, area(p[0]) - p.slice(1).reduce((s, h) => s + area(h), 0)]);
       const total = pieces.reduce((s, q) => s + q[1], 0);
-      if (pieces.length === 1 && Math.abs(total - A) < 0.002 * A) { out.full.push({ k, x: tx, y: ty }); out.counts.full++; continue; }
-      for (const [p, pa] of pieces) if (pa >= MIN_PIECE * A) { out.cut.push({ ring: back(p[0]), holes: p.slice(1).map(back) }); out.counts.cut++; }
+      if (pieces.length === 1 && Math.abs(total - A) < 0.002 * A) { out.full.push({ k, x: tx, y: ty, i, j }); out.counts.full++; continue; }
+      for (const [p, pa] of pieces) if (pa >= MIN_PIECE * A) { out.cut.push({ ring: back(p[0]), holes: p.slice(1).map(back), k, i, j }); out.counts.cut++; }
     }
   }
   return out;

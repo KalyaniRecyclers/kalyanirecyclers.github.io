@@ -1,8 +1,9 @@
 // Quote designer: 3D floor with editable dots, brick fill and a rough price. Vanilla ES module + Three.js.
 import * as THREE from 'three';
 import { OrbitControls } from '../vendor/OrbitControls.js';
-import { PRESET_TYPES, fillSurface, presetShape, bbox, perimeter, polyArea, normalize, rect, selfIntersects } from './geom.js';
-import { estimate, DEFAULT_BASELINE, rupees } from './estimate.js';
+import { PRESET_TYPES, presetShape, bbox, perimeter, polyArea, normalize, rect, selfIntersects } from './geom.js';
+import { estimate, mixSummary, DEFAULT_BASELINE, rupees } from './estimate.js';
+import { fillMix, sharedFootprint, MOTIFS } from './mix.js';
 import { solve } from './tiler.js';
 import { fmtLen, fmtArea, toField, unitName, parseLen } from './units.js';
 
@@ -17,16 +18,27 @@ const KEY = 'quoteDraft1';
 const fresh = () => ({
   units: 'metric', mode: 'floor', types: clone(PRESET_TYPES),
   surface: { id: 'floor', name: 'Floor', kind: 'floor', outline: presetShape('rect', 4000, 3000), holes: [],
-    fill: { mode: 'repeat', types: ['paver'], spacing: 5, angle: 0, pattern: 'herringbone' } },
+    fill: { mode: 'repeat', types: ['paver'], spacing: 5, angle: 0, pattern: 'herringbone', mix: 'none', ratio: {}, seed: 1, zones: [], motif: 'flower', motifN: 4 } },
 });
+/** old drafts have no mix fields: fill them in, and drop anything that no longer makes sense */
+function normFill(d) {
+  const f = d.surface.fill, has = id => d.types.some(t => t.id === id), okPt = p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite);
+  f.types = (Array.isArray(f.types) ? f.types : []).filter(has); if (!f.types.length) f.types = ['paver'];
+  if (!['none', 'zones', 'patches', 'pattern'].includes(f.mix)) f.mix = 'none';
+  if (!f.ratio || typeof f.ratio !== 'object') f.ratio = {};
+  if (!Number.isFinite(f.seed)) f.seed = 1;
+  if (!MOTIFS.some(m => m.id === f.motif)) f.motif = 'flower';
+  if (!(f.motifN >= 2)) f.motifN = 4;
+  f.zones = (Array.isArray(f.zones) ? f.zones : []).filter(z => z && Array.isArray(z.outline) && z.outline.length >= 3 && z.outline.every(okPt) && z.fill && has((z.fill.types || [])[0]));
+  return d;
+}
 function load() {
   try {
     const d = JSON.parse(localStorage.getItem(KEY));
     const okPt = p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite);
     if (!d || !d.surface || !Array.isArray(d.surface.outline) || d.surface.outline.length < 3 || !d.surface.outline.every(okPt)) return null;
     for (const p of PRESET_TYPES) if (!d.types.some(t => t.id === p.id)) d.types.push(clone(p));
-    if (!d.types.some(t => t.id === d.surface.fill.types[0])) d.surface.fill.types = ['paver'];
-    return d;
+    return normFill(d);
   } catch { return null; }
 }
 let S = load() || fresh();
@@ -34,7 +46,9 @@ const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch
 const typeOf = () => S.types.find(t => t.id === S.surface.fill.types[0]) || S.types[0];
 const U = () => S.units;
 let BL = DEFAULT_BASELINE;
-let invalid = false, result = null, editOn = true, topView = false, dirty = true;
+let invalid = false, result = null, editOn = true, topView = false, dirty = true, topH = 64;
+let editZone = null;   // index of the zone whose dots are being edited, or null for the floor outline
+const eo = () => (editZone != null && S.surface.fill.zones[editZone] ? S.surface.fill.zones[editZone].outline : S.surface.outline);
 
 /* ---------- 3D scene ---------- */
 const stage = $('qd-stage'), canvas = $('qd-canvas');
@@ -73,7 +87,7 @@ function frame() {
 }
 
 /* 2D plan (x, y in mm, y up) -> 3D (x, height, -y) */
-const top = () => typeOf().height + 4;
+const top = () => topH;
 function extrude(ring, holes, h) {
   const sh = new THREE.Shape(ring.map(p => new THREE.Vector2(p[0], p[1])));
   for (const hole of holes || []) sh.holes.push(new THREE.Path(hole.map(p => new THREE.Vector2(p[0], p[1]))));
@@ -105,8 +119,14 @@ function buildFloor() {
   const pts = o.map(p => new THREE.Vector3(p[0], top(), -p[1]));
   const line = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: invalid ? 0xc62828 : 0x14401f }));
   line.renderOrder = 5; floorGroup.add(line);
+  if (S.surface.fill.mix === 'zones') S.surface.fill.zones.forEach((z, i) => {
+    const zp = z.outline.map(p => new THREE.Vector3(p[0], top() + 1, -p[1])), bad = selfIntersects(z.outline), on = i === editZone;
+    const zl = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(zp), new THREE.LineBasicMaterial({ color: bad ? 0xc62828 : on ? 0xe65100 : 0x1565c0 }));
+    zl.renderOrder = 6; floorGroup.add(zl);
+  });
+  const dp = editZone != null ? eo().map(p => new THREE.Vector3(p[0], top(), -p[1])) : pts;
   if (editOn) {
-    const dots = new THREE.Points(new THREE.BufferGeometry().setFromPoints(pts.map(v => v.clone().setY(top() + 2))),
+    const dots = new THREE.Points(new THREE.BufferGeometry().setFromPoints(dp.map(v => v.clone().setY(top() + 2))),
       new THREE.PointsMaterial({ map: dotTex, size: 20, sizeAttenuation: false, transparent: true, alphaTest: .3, depthTest: false }));
     dots.renderOrder = 10; floorGroup.add(dots);
   }
@@ -117,24 +137,26 @@ const brickMat = new THREE.MeshStandardMaterial({ roughness: .85, metalness: 0 }
 function buildBricks() {
   clear(brickGroup);
   if (!result || result.tooMany) { dirty = true; return; }
-  const t = typeOf(), base = new THREE.Color(t.color), { ang, cx, cy } = result.frame, cos = Math.cos(ang), sin = Math.sin(ang);
-  const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ang), one = new THREE.Vector3(1, 1, 1), M = new THREE.Matrix4();
-  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  result.shapes.forEach((shape, k) => {
-    const items = result.full.filter(f => f.k === k);
-    if (!items.length) return;
-    const mesh = new THREE.InstancedMesh(extrude(shape, null, t.height), brickMat, items.length);
-    items.forEach((f, i) => {
-      const dx = f.x - cx, dy = f.y - cy;
-      M.compose(new THREE.Vector3(cx + dx * cos - dy * sin, 0, -(cy + dx * sin + dy * cos)), q, one);
-      mesh.setMatrixAt(i, M);
-      mesh.setColorAt(i, base.clone().offsetHSL(0, 0, (rnd() - .5) * .07));
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, one = new THREE.Vector3(1, 1, 1), M = new THREE.Matrix4();
+  for (const { type: t, res } of result.layers) {
+    const base = new THREE.Color(t.color), { ang, cx, cy } = res.frame, cos = Math.cos(ang), sin = Math.sin(ang);
+    const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ang);
+    res.shapes.forEach((shape, k) => {
+      const items = res.full.filter(f => f.k === k);
+      if (!items.length) return;
+      const mesh = new THREE.InstancedMesh(extrude(shape, null, t.height), brickMat, items.length);
+      items.forEach((f, i) => {
+        const dx = f.x - cx, dy = f.y - cy;
+        M.compose(new THREE.Vector3(cx + dx * cos - dy * sin, 0, -(cy + dx * sin + dy * cos)), q, one);
+        mesh.setMatrixAt(i, M);
+        mesh.setColorAt(i, base.clone().offsetHSL(0, 0, (rnd() - .5) * .07));
+      });
+      mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      brickGroup.add(mesh);
     });
-    mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    brickGroup.add(mesh);
-  });
-  const cutMat = new THREE.MeshStandardMaterial({ color: base.clone().offsetHSL(0, 0, .08), roughness: .85 });
-  for (const c of result.cut) brickGroup.add(new THREE.Mesh(extrude(c.ring, c.holes, t.height), cutMat));
+    const cutMat = new THREE.MeshStandardMaterial({ color: base.clone().offsetHSL(0, 0, .08), roughness: .85 });
+    for (const c of res.cut) brickGroup.add(new THREE.Mesh(extrude(c.ring, c.holes, t.height), cutMat));
+  }
   dirty = true;
 }
 
@@ -143,7 +165,7 @@ const labelBox = $('qd-labels');
 let labels = [], areaLabel = null;
 function buildLabels() {
   labelBox.innerHTML = '';
-  labels = S.surface.outline.map(() => { const d = document.createElement('div'); d.className = 'qd-label'; labelBox.appendChild(d); return d; });
+  labels = eo().map(() => { const d = document.createElement('div'); d.className = 'qd-label'; labelBox.appendChild(d); return d; });
   areaLabel = document.createElement('div'); areaLabel.className = 'qd-label qd-label--area'; labelBox.appendChild(areaLabel);
 }
 function toScreen(p, y = 0) {
@@ -151,7 +173,7 @@ function toScreen(p, y = 0) {
   return [(v.x + 1) / 2 * stage.clientWidth, (1 - v.y) / 2 * stage.clientHeight];
 }
 function updateLabels() {
-  const o = S.surface.outline;
+  const o = eo();
   if (labels.length !== o.length) buildLabels();
   o.forEach((p, i) => {
     const q = o[(i + 1) % o.length], s = toScreen([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], top()), d = labels[i];
@@ -176,7 +198,7 @@ function toast(msg) {
 }
 
 function renderDots() {
-  const o = S.surface.outline;
+  const o = eo();
   $('qd-dots').innerHTML = o.map((p, i) => {
     const q = o[(i + 1) % o.length], len = Math.hypot(q[0] - p[0], q[1] - p[1]);
     const cell = (k, v) => `<td><input data-i="${i}" data-k="${k}" value="${toField(v, U())}" inputmode="decimal" aria-label="Dot ${i + 1} ${k === 'len' ? 'distance to next dot' : k === 'x' ? 'across' : 'up'}"></td>`;
@@ -184,7 +206,7 @@ function renderDots() {
   }).join('');
 }
 function syncDotValues() { // keep typing focus: only touch inputs that are not being edited
-  const o = S.surface.outline, rows = $('qd-dots').rows;
+  const o = eo(), rows = $('qd-dots').rows;
   if (rows.length !== o.length) return renderDots();
   o.forEach((p, i) => {
     const q = o[(i + 1) % o.length], v = { x: p[0], y: p[1], len: Math.hypot(q[0] - p[0], q[1] - p[1]) };
@@ -223,21 +245,24 @@ function syncBrickFields() {
     solved && (f.mode === 'tessellate' || f.mode === 'pattern') ? 'These bricks interlock with each other. Pick another choice to change how they fit together.' :
     f.mode === 'tessellate' && rectLike ? 'Plain rectangles interlock as running bond. Try the hexagon or the I-shaped brick.' :
     `Brick size ${fmtLen(b.w, U(), false)} x ${fmtLen(b.h, U(), false)} x ${fmtLen(t.height, U(), false)}`;
+  renderMix();
 }
 
 function updateSummary() {
-  const sf = S.surface, o = sf.outline, t = typeOf();
+  const sf = S.surface, o = sf.outline;
   $('qd-shape-sum').textContent = invalid ? '' : `Floor area ${fmtArea(polyArea(o, sf.holes), U())}. Edges add up to ${fmtLen(perimeter(o), U())}.`;
   $('qd-shape-warn').hidden = !invalid;
   const box = $('qd-est'); box.className = 'qd-est';
   $('qd-placeholder').hidden = !BL.placeholder;
   if (invalid || !result) { box.innerHTML = '<p>Fix the outline to see a price.</p>'; return; }
   if (result.tooMany) { box.innerHTML = '<p>That is too many bricks to show. Make the floor smaller or the bricks bigger.</p>'; return; }
-  const A = polyArea(o, sf.holes), c = result.counts;
-  const E = estimate([{ id: sf.id, name: sf.name, areaMm2: A, counts: { [t.id]: { full: c.full, cut: c.cut } } }], { [t.id]: t }, BL);
+  const A = polyArea(o, sf.holes), c = result.total, used = Object.keys(result.counts), names = {};
+  const E = estimate([{ id: sf.id, name: sf.name, areaMm2: A, counts: result.counts }], Object.fromEntries(S.types.filter(t => used.includes(t.id)).map(t => [t.id, t])), BL);
+  for (const t of S.types) names[t.id] = t.name;
   const row = (a, b, cls = '') => `<tr class="${cls}"><td>${a}</td><td>${b}</td></tr>`;
   box.innerHTML = `<p class="qd-big">${rupees(E.low)} to ${rupees(E.high)}</p>
     <p class="qd-range">Best guess ${rupees(E.total)}, with tax. About ${Math.round(E.plasticKg).toLocaleString('en-IN')} kg of recycled plastic.</p>
+    ${E.perType.length > 1 ? `<p class="qd-mixline">Mix, bricks laid: ${esc(mixSummary(E.perType, names))}</p>` : ''}
     <table><tbody>
       ${row(`Bricks: ${c.full.toLocaleString('en-IN')} whole + ${c.cut.toLocaleString('en-IN')} cut, plus ${BL.wastagePct}% spare (${E.bricks.toLocaleString('en-IN')} to buy)`, rupees(E.brickCost))}
       ${E.perType.some(p => p.oversize) ? row('Includes the oversize-brick tax', '') : ''}
@@ -255,8 +280,9 @@ function recompute() {
   raf = 0;
   const sf = S.surface;
   invalid = sf.outline.length < 3 || selfIntersects(sf.outline);
-  result = invalid ? null : fillSurface(sf, typeOf(), sf.fill);
-  buildFloor(); buildBricks(); updateSummary();
+  result = invalid ? null : fillMix(sf, S.types, sf.fill);
+  topH = Math.max(typeOf().height, ...(result ? result.layers.map(l => l.type.height) : [0])) + 4;
+  buildFloor(); buildBricks(); updateSummary(); renderMixNote();
 }
 const schedule = () => { if (!raf) raf = requestAnimationFrame(recompute); };
 function shapeChanged(structural) {
@@ -280,11 +306,11 @@ function ground(e) {
 const local = e => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
 function pickDot(e) {
   const [x, y] = local(e); let best = -1, bd = 16;
-  S.surface.outline.forEach((p, i) => { const s = toScreen(p, top()), d = Math.hypot(s[0] - x, s[1] - y); if (d < bd) { bd = d; best = i; } });
+  eo().forEach((p, i) => { const s = toScreen(p, top()), d = Math.hypot(s[0] - x, s[1] - y); if (d < bd) { bd = d; best = i; } });
   return best;
 }
 function nearestEdge(e) {
-  const [x, y] = local(e), o = S.surface.outline; let best = -1, bd = Infinity; // always the nearest edge, so a new dot never makes the outline cross itself
+  const [x, y] = local(e), o = eo(); let best = -1, bd = Infinity; // always the nearest edge, so a new dot never makes the outline cross itself
   o.forEach((p, i) => {
     const a = toScreen(p, top()), b = toScreen(o[(i + 1) % o.length], top()), dx = b[0] - a[0], dy = b[1] - a[1];
     const t = clamp(((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1), 0, 1), d = Math.hypot(a[0] + t * dx - x, a[1] + t * dy - y);
@@ -303,14 +329,14 @@ canvas.addEventListener('pointerdown', e => {
 canvas.addEventListener('pointermove', e => {
   if (drag >= 0) {
     const p = ground(e);
-    if (p) { S.surface.outline[drag] = p; shapeChanged(false); }
+    if (p) { eo()[drag] = p; shapeChanged(false); }
   } else if (editOn) canvas.style.cursor = pickDot(e) >= 0 ? 'grab' : 'crosshair';
 });
 canvas.addEventListener('pointerup', e => {
   if (drag >= 0) { drag = -1; controls.enabled = true; shapeChanged(true); return; }
   if (!down || down.right || !editOn || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) { down = null; return; }
   down = null;
-  const p = ground(e), o = S.surface.outline;
+  const p = ground(e), o = eo();
   if (!p) return;
   if (o.length >= 60) return toast('That is plenty of dots');
   const edge = nearestEdge(e);
@@ -322,7 +348,7 @@ canvas.addEventListener('contextmenu', e => {
   const moved = down && down.right && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5;
   down = null;
   if (!editOn || moved) return;
-  const i = pickDot(e), o = S.surface.outline;
+  const i = pickDot(e), o = eo();
   if (i < 0) return;
   if (o.length <= 3) return toast('A floor needs at least 3 dots');
   o.splice(i, 1); shapeChanged(true);
@@ -331,7 +357,7 @@ canvas.addEventListener('contextmenu', e => {
 /* ---------- the numbers table ---------- */
 function parseSigned(s) { const neg = /^\s*-/.test(s), v = parseLen(s.replace(/^\s*-/, ''), U(), true); return v == null ? null : neg ? -v : v; }
 $('qd-dots').addEventListener('change', e => {
-  const el = e.target, i = +el.dataset.i, k = el.dataset.k, o = S.surface.outline, v = parseSigned(el.value);
+  const el = e.target, i = +el.dataset.i, k = el.dataset.k, o = eo(), v = parseSigned(el.value);
   if (v == null || Math.abs(v) > 100000) { toast('Could not read that number'); return shapeChanged(true); }
   if (k === 'x') o[i][0] = Math.round(v); else if (k === 'y') o[i][1] = Math.round(v);
   else {
@@ -343,12 +369,14 @@ $('qd-dots').addEventListener('change', e => {
   shapeChanged(true);
 });
 for (const id of ['qd-w', 'qd-l']) $(id).addEventListener('change', () => {
+  if (editZone != null) setEdit(null);
   const w = parseLen($('qd-w').value, U(), true), h = parseLen($('qd-l').value, U(), true), b = bbox(S.surface.outline);
   if (!w || !h || w > 100000 || h > 100000) { toast('Could not read that number'); return syncShapeFields(); }
   S.surface.outline = S.surface.outline.map(([x, y]) => [Math.round(b.x0 + (x - b.x0) * w / (b.w || 1)), Math.round(b.y0 + (y - b.y0) * h / (b.h || 1))]);
   shapeChanged(true); frame();
 });
 document.querySelectorAll('[data-shape]').forEach(btn => btn.addEventListener('click', () => {
+  if (editZone != null) setEdit(null);
   const w = parseLen($('qd-w').value, U(), true) || 4000, h = parseLen($('qd-l').value, U(), true) || 3000;
   S.surface.outline = presetShape(btn.dataset.shape, clamp(w, 300, 100000), clamp(h, 300, 100000));
   shapeChanged(true); frame();
@@ -356,7 +384,7 @@ document.querySelectorAll('[data-shape]').forEach(btn => btn.addEventListener('c
 
 /* ---------- brick + fill controls ---------- */
 const fill = () => S.surface.fill;
-$('qd-type').addEventListener('change', e => { fill().types = [e.target.value]; syncBrickFields(); save(); recompute(); });
+$('qd-type').addEventListener('change', e => { const v = e.target.value; fill().types = mixOf() === 'none' ? [v] : [v, ...fill().types.filter(x => x !== v)]; syncBrickFields(); save(); recompute(); });
 $('qd-color').addEventListener('input', e => { typeOf().color = e.target.value; save(); buildBricks(); });
 $('qd-height').addEventListener('change', e => {
   const v = parseLen(e.target.value, U(), false);
@@ -376,6 +404,132 @@ $('qd-angle').addEventListener('change', e => {
 $('qd-mode').addEventListener('change', e => { fill().mode = e.target.value; syncBrickFields(); save(); recompute(); });
 $('qd-pattern').addEventListener('change', e => { fill().pattern = e.target.value; save(); recompute(); });
 $('qd-cell').addEventListener('change', e => { fill().cell = +e.target.value || 0; save(); recompute(); });
+
+/* ---------- mixing bricks: zones, patches, patterns ---------- */
+const mixOf = () => fill().mix || 'none';
+const siblings = t => S.types.filter(x => x.id !== t.id && sharedFootprint([t, x]));
+const MODES = [['repeat', 'Grid'], ['bond', 'Running bond'], ['tessellate', 'Tessellate'], ['herringbone', 'Herringbone'], ['basketweave', 'Basket weave']];
+const modeOf = f => (f.mode === 'pattern' ? f.pattern : f.mode);
+const setMode = (f, v) => { if (v === 'herringbone' || v === 'basketweave') { f.mode = 'pattern'; f.pattern = v; } else f.mode = v; };
+const typeOpts = sel => S.types.map(t => `<option value="${esc(t.id)}"${t.id === sel ? ' selected' : ''}>${esc(t.name)}</option>`).join('');
+const gapOf = t => (t.gap != null ? t.gap : fill().spacing);
+const SHARED_GAP = 'In patches and patterns all bricks share the first brick grid, so its gap is used.';
+function typeRows(list, parts) { // colour, name, parts (patches only) and own gap for each brick in the mix
+  return `<table class="qd-mixtab"><thead><tr><th scope="col">Colour</th><th scope="col">Brick</th>${parts ? '<th scope="col">Parts</th>' : ''}<th scope="col">Gap <span class="qd-u-small">${unitName(U(), false)}</span></th></tr></thead><tbody>` +
+    list.map((t, i) => `<tr data-t="${esc(t.id)}"><td><input type="color" data-k="color" value="${esc(t.color)}" aria-label="Colour of ${esc(t.name)}"></td><td>${esc(t.name)}</td>` +
+      (parts ? `<td><input data-k="parts" inputmode="numeric" size="3" value="${fill().ratio[t.id] || 0}" aria-label="Parts of ${esc(t.name)}"></td>` : '') +
+      `<td><input data-k="gap" inputmode="decimal" size="4" value="${toField(gapOf(t), U(), false)}" aria-label="Gap for ${esc(t.name)}"${i ? ` disabled title="${SHARED_GAP}"` : ''}></td></tr>`).join('') + '</tbody></table>';
+}
+function renderMix() {
+  const f = fill(), mix = mixOf(), main = typeOf(), sib = siblings(main);
+  $('qd-mix').value = mix; $('qd-mix-ui').hidden = mix === 'none';
+  for (const k of ['patches', 'pattern', 'zones']) $('qd-mix-' + k).hidden = mix !== k;
+  $('qd-mode-wrap').hidden = mix === 'pattern' && f.motif !== 'course';
+  if (mix === 'patches') {
+    $('qd-mix-rows').innerHTML = typeRows([main, ...sib], true);
+    $('qd-seed').hidden = sib.length === 0;
+  } else if (mix === 'pattern') {
+    const acc = S.types.find(t => t.id === f.types[1]) || sib[0];
+    $('qd-motif').innerHTML = MOTIFS.map(m => `<option value="${m.id}"${m.id === f.motif ? ' selected' : ''}>${esc(m.name)}</option>`).join('');
+    $('qd-motif-n-wrap').hidden = f.motif !== 'course'; $('qd-motif-n').value = f.motifN;
+    $('qd-accent').innerHTML = sib.map(t => `<option value="${esc(t.id)}"${acc && t.id === acc.id ? ' selected' : ''}>${esc(t.name)}</option>`).join('');
+    $('qd-accent-wrap').hidden = sib.length === 0;
+    $('qd-pat-rows').innerHTML = typeRows(acc ? [main, acc] : [main], false);
+  } else if (mix === 'zones') {
+    $('qd-zones').innerHTML = f.zones.map((z, i) => {
+      const zt = S.types.find(t => t.id === z.fill.types[0]) || main;
+      return `<div class="qd-zone${i === editZone ? ' on' : ''}" data-z="${i}"><strong>Zone ${i + 1}</strong>
+        <label>Brick <select data-k="type">${typeOpts(zt.id)}</select></label>
+        <label>Laid <select data-k="mode">${MODES.map(([v, n]) => `<option value="${v}"${v === modeOf(z.fill) ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+        <label>Colour <input type="color" data-k="color" value="${esc(zt.color)}"></label>
+        <label>Gap <input data-k="gap" inputmode="decimal" size="4" value="${toField(gapOf(zt), U(), false)}"></label>
+        <span class="qd-row"><button type="button" class="qd-chip" data-act="edit" aria-pressed="${i === editZone}">${i === editZone ? 'Done drawing' : 'Draw its corners'}</button>
+        <button type="button" class="qd-chip" data-act="del">Remove</button></span></div>`;
+    }).join('');
+    $('qd-zones-empty').hidden = f.zones.length > 0;
+  }
+  renderMixNote();
+}
+function renderMixNote() { // why a mix did not apply, shown under the mix controls
+  const mix = mixOf(), w = $('qd-mix-warn'), n = result && result.note, sib = siblings(typeOf());
+  let msg = '';
+  if ((mix === 'patches' || mix === 'pattern') && !sib.length) msg = 'No other brick has the same shape as this one, so it cannot be mixed in patches or patterns. Design a second brick with the same shape, or use zones.';
+  else if (n === 'footprint') msg = 'These bricks are different shapes, so they cannot share one grid. Use zones instead.';
+  else if (n === 'motif') msg = 'This pattern needs ' + (MOTIFS.find(m => m.id === fill().motif) || {}).needs + '. Pick another pattern.';
+  else if (mix === 'patches' && result && Object.keys(result.counts).length < 2) msg = 'Give at least two bricks some parts to see patches.';
+  else if (mix === 'pattern' && result && !result.tooMany && result.layers.length && Object.keys(result.counts).length < 2) msg = 'This pattern cannot be laid with this brick and gap, so only the first brick shows. Basket weave needs a brick twice as long as it is wide, joint included.';
+  w.hidden = !msg; w.textContent = msg;
+  $('qd-mix-zonebtn').hidden = !(msg && mix !== 'zones');
+}
+function setEdit(i) {
+  editZone = i; editOn = true; $('qd-edit').setAttribute('aria-pressed', 'true'); $('qd-hint').hidden = false;
+  $('qd-hint').textContent = i == null ? 'Click the floor to add a dot. Drag a dot to move it. Right-click a dot to delete it.' : `Zone ${i + 1}: click to add a dot, drag a dot to move it, right-click a dot to delete it. Press Done drawing when finished.`;
+  renderDots(); buildLabels(); buildFloor(); renderMix(); dirty = true;
+}
+function startMix(mix) {
+  const f = fill(), main = typeOf(), sib = siblings(main);
+  if (editZone != null) setEdit(null);
+  f.mix = mix; f.types = [main.id, ...f.types.filter(x => x !== main.id)];
+  if (mix === 'patches') {
+    if (!Object.values(f.ratio).some(n => n > 0)) f.ratio = { [main.id]: 10, ...(sib[0] ? { [sib[0].id]: 2 } : {}) };
+    f.ratio[main.id] = f.ratio[main.id] || 10;
+    f.types = [main.id, ...sib.map(t => t.id).filter(id => f.ratio[id] > 0)];
+  }
+  if (mix === 'pattern') {
+    f.types = [main.id, ...(sib[0] ? [sib[0].id] : [])];
+    if (f.motif === 'flower' && !(main.lattice && main.lattice.uniform)) f.motif = 'course';
+  }
+  if (mix === 'zones' && !f.zones.length) addZone();
+  syncBrickFields(); save(); recompute();
+}
+function addZone() {
+  const f = fill(), b = bbox(S.surface.outline), R = v => Math.round(v / 10) * 10, x = b.x0 + b.w * .25, y = b.y0 + b.h * .25, w = b.w * .5, h = b.h * .5;
+  const other = (S.types.find(t => t.id !== typeOf().id) || typeOf()).id;
+  f.zones.push({ outline: [[R(x), R(y)], [R(x + w), R(y)], [R(x + w), R(y + h)], [R(x), R(y + h)]], fill: { mode: 'repeat', types: [other], spacing: f.spacing, angle: 0, pattern: 'herringbone', cell: 0 } });
+  setEdit(f.zones.length - 1);
+}
+$('qd-mix').addEventListener('change', e => startMix(e.target.value));
+$('qd-mix-zonebtn').addEventListener('click', () => startMix('zones'));
+$('qd-zone-add').addEventListener('click', () => { addZone(); save(); recompute(); });
+$('qd-zones').addEventListener('click', e => {
+  const b = e.target.closest('button'), row = e.target.closest('[data-z]');
+  if (!b || !row) return;
+  const i = +row.dataset.z, f = fill();
+  if (b.dataset.act === 'edit') setEdit(editZone === i ? null : i);
+  else if (b.dataset.act === 'del') { if (editZone != null) setEdit(null); f.zones.splice(i, 1); renderMix(); save(); recompute(); }
+});
+$('qd-zones').addEventListener('change', e => {
+  const row = e.target.closest('[data-z]'), z = row && fill().zones[+row.dataset.z], k = e.target.dataset.k;
+  if (!z) return;
+  const t = S.types.find(x => x.id === z.fill.types[0]) || typeOf();
+  if (k === 'type') { z.fill.types = [e.target.value]; z.fill.cell = 0; }
+  else if (k === 'mode') setMode(z.fill, e.target.value);
+  else if (k === 'gap') { const v = parseLen(e.target.value, U(), false); if (v == null || v > 50) toast('The gap must be between 0 and 50 mm'); else t.gap = v; }
+  renderMix(); save(); recompute();
+});
+$('qd-zones').addEventListener('input', e => {
+  if (e.target.dataset.k !== 'color') return;
+  const z = fill().zones[+e.target.closest('[data-z]').dataset.z], t = z && S.types.find(x => x.id === z.fill.types[0]);
+  if (t) { t.color = e.target.value; save(); buildBricks(); }
+});
+function rowsChanged(e) { // colour, parts and gap of the bricks in a patches / pattern table
+  const row = e.target.closest('[data-t]'), t = row && S.types.find(x => x.id === row.dataset.t), k = e.target.dataset.k, f = fill();
+  if (!t) return;
+  if (k === 'color') { if (e.type === 'input') { t.color = e.target.value; save(); buildBricks(); } return; }
+  if (e.type !== 'change') return;
+  if (k === 'gap') { const v = parseLen(e.target.value, U(), false); if (v == null || v > 50) toast('The gap must be between 0 and 50 mm'); else t.gap = v; }
+  if (k === 'parts') {
+    const n = Math.round(+e.target.value); f.ratio[t.id] = Number.isFinite(n) ? clamp(n, 0, 100000) : 0;
+    const main = typeOf();
+    f.types = [main.id, ...siblings(main).map(x => x.id).filter(id => f.ratio[id] > 0)];
+  }
+  renderMix(); save(); recompute();
+}
+for (const id of ['qd-mix-rows', 'qd-pat-rows']) { $(id).addEventListener('change', rowsChanged); $(id).addEventListener('input', rowsChanged); }
+$('qd-seed').addEventListener('click', () => { fill().seed = (fill().seed | 0) + 1; save(); recompute(); });
+$('qd-motif').addEventListener('change', e => { fill().motif = e.target.value; renderMix(); save(); recompute(); });
+$('qd-motif-n').addEventListener('change', e => { const n = Math.round(+e.target.value); if (n >= 2 && n <= 50) fill().motifN = n; else toast('Use a number from 2 to 50'); renderMix(); save(); recompute(); });
+$('qd-accent').addEventListener('change', e => { fill().types = [typeOf().id, e.target.value]; renderMix(); save(); recompute(); });
 
 /* ---------- toolbar + settings ---------- */
 $('qd-edit').addEventListener('click', e => {
@@ -451,7 +605,7 @@ $('qd-brick-save').addEventListener('click', () => {
     outline: normalize(bd.pts), height: h, color: $('qd-brick-color').value };
   // ponytail: solved on the main thread (budget 2 s, usually under 150 ms); move to a Worker if it ever janks
   const sol = solve(t.outline); t.cells = sol.cells; t.cellMsg = sol.message;
-  S.types.push(t); fill().types = [t.id];
+  S.types.push(t); fill().types = [t.id]; fill().mix = 'none';
   if (sol.cells.length) { fill().mode = 'tessellate'; fill().cell = 0; }
   else toast(sol.message || 'This shape has no interlock.');
   dlgBrick.close(); renderTypes(); syncBrickFields(); save(); recompute();
