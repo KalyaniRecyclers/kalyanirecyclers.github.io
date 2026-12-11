@@ -34,6 +34,11 @@ assert.equal(m.rounding, 0, 'no rounding note when numbers agree');
 assert.equal(m.bricksTotal, 1500, 'brick qty');
 assert.equal(m.surfaces[0].kind, 'wall'); assert.equal(m.surfaces[1].kind, 'floor', 'kind looked up in the design'); assert.equal(m.surfaces[2].kind, 'roof');
 
+// 2b. a meeting already requested is reported (page shows the thank-you straight away)
+assert.equal(m.meetingRequested, false);
+assert.equal(buildModel({ ...good(), meeting: { requested: true } }).meetingRequested, true);
+assert.equal(buildModel({ ...good(), meeting: null }).meetingRequested, false);
+
 // 3. disagreeing numbers: shown as given, but flagged
 const bad = good(); bad.quote.total = 50000;
 m = buildModel(bad);
@@ -111,6 +116,8 @@ assert.equal(buildMeeting({ message: 'a'.repeat(1001), preferred: 'x' }, link, 5
 assert.equal(buildMeeting({ message: 'a'.repeat(1000), preferred: 'x' }, link, 5000).ok, true);
 assert.equal(buildMeeting({ message: 'hi', preferred: 'x'.repeat(301) }, link, 5000).ok, false);
 assert.equal(buildMeeting({ message: 'hi', preferred: 'x', phone: 'abc' }, link, 5000).ok, false, 'phone must look like a phone');
+assert.equal(buildMeeting({ message: 'hi', preferred: 'x', phone: '12345' }, link, 5000).ok, false, 'same phone rule as the server');
+assert.equal(buildMeeting({ message: 'hi', preferred: 'x', phone: '9876543210' }, link, 5000).ok, true);
 assert.equal(buildMeeting({ message: 'hi', preferred: 'x' }, null, 5000).ok, false, 'no link');
 assert.equal(buildMeeting({ message: 'hi', preferred: 'x' }, { r: '', t: '' }, 5000).ok, false);
 b = buildMeeting({ message: 'hi', preferred: 'x' }, link, NaN); assert.equal(JSON.parse(b.body).elapsed, 0);

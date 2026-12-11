@@ -1,6 +1,7 @@
 // Customer quote view: pure helpers (no DOM, no fetch). Turns the GAS quote JSON into a breakdown model,
 // renders it as escaped HTML, validates the meeting request and maps errors to friendly text.
 // Every string that came from the server goes through esc() before it reaches HTML.
+import { phoneOk } from './requestform.js';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const rs = n => '₹' + Math.round(num(n)).toLocaleString('en-IN');
@@ -51,7 +52,7 @@ export function buildModel(resp) {
   const total = 'total' in q && num(q.total) > 0 ? num(q.total) : derived;
   // shown as the server gave them; the page prints a small note only if its own sum disagrees by more than Rs 1
   const rounding = Math.abs(total - derived) > 1 ? total - derived : 0;
-  return { ok: true, id: str(q.id, 60), customerName: str(q.customerName, 120), sentAt: str(q.sentAt, 40), validUntil: str(q.validUntil, 40), note: str(q.note, 2000),
+  return { ok: true, meetingRequested: resp.meeting?.requested === true, id: str(q.id, 60), customerName: str(q.customerName, 120), sentAt: str(q.sentAt, 40), validUntil: str(q.validUntil, 40), note: str(q.note, 2000),
     surfaces, bricks, bricksTotal: bricks.reduce((s, b) => s + b.qty, 0), moulds, extras,
     subtotal, discountPct: num(q.discountPct), discount, gstPct: num(q.gstPct), gst, total, rounding };
 }
@@ -90,7 +91,7 @@ export function buildMeeting(form, link, elapsed) {
   const errors = {};
   if (!message) errors.message = 'Please write a short message.'; else if (message.length > 1000) errors.message = 'Please keep the message under 1000 characters.';
   if (!preferred) errors.preferred = 'Please tell us when you are free.'; else if (preferred.length > 300) errors.preferred = 'Please keep this under 300 characters.';
-  if (phone && !/^[+\d][\d\s\-()]{5,19}$/.test(phone)) errors.phone = 'Please enter a valid phone number, or leave it empty.';
+  if (phone && !phoneOk(phone)) errors.phone = 'Please enter a valid phone number, or leave it empty.';
   if (!link || !link.r || !link.t) errors.link = 'This link is incomplete. Please open it again from your email.';
   if (Object.keys(errors).length) return { ok: false, errors };
   const e = Number(elapsed);
