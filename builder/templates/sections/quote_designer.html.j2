@@ -79,7 +79,7 @@
             <option value="none">No, one kind of brick</option>
             <option value="zones">Zones: draw areas, each with its own brick</option>
             <option value="patches">Patches: clusters of other bricks, by ratio</option>
-            <option value="pattern">Pattern: flowers, herringbone, a different row</option>
+            <option value="pattern">Pattern: flowers, herringbone, a different row, a border</option>
           </select>
         </label>
         <div id="qd-mix-ui" hidden>
@@ -93,6 +93,7 @@
           <div id="qd-mix-pattern" hidden>
             <label class="qd-field">Pattern <select id="qd-motif"></select></label>
             <label class="qd-field" id="qd-motif-n-wrap">Every how many rows? <input id="qd-motif-n" inputmode="numeric" size="3"></label>
+            <label class="qd-field" id="qd-ring-n-wrap">Border width, in bricks <input id="qd-ring-n" inputmode="numeric" size="3"></label>
             <label class="qd-field" id="qd-accent-wrap">Second brick (same shape as the first) <select id="qd-accent"></select></label>
             <div id="qd-pat-rows"></div>
           </div>

@@ -104,6 +104,36 @@ for (const motif of ['herringbone', 'basketweave']) {
 r = fillMix(pv, types, { ...base, mix: 'pattern', motif: 'course', motifN: 4, mode: 'bond', types: ['paver', 'paver2'] });
 covers(r, pv, 'course'); noOverlap(r, 'course');
 assert.ok(Math.abs(share(r, 'paver2') - 0.25) < 0.05, `every 4th row, got ${share(r, 'paver2')}`);
+// ring: a border of the second brick all round (N rows deep), the main fill inside
+{
+  const edgeD = (p, o) => Math.min(...o.map((a, i) => { const b = o[(i + 1) % o.length], dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy))); return Math.hypot(a[0] + t * dx - p[0], a[1] + t * dy - p[1]); }));
+  const holed = { outline: rect(0, 0, 2000, 1400), holes: [rect(800, 500, 300, 300)] };
+  let prev = 0;
+  for (const [name, surfR] of [['rect', pv], ['L', surf], ['holed', holed]]) for (const N of [1, 2, 3]) {
+    r = fillMix(surfR, types, { ...base, mix: 'pattern', motif: 'ring', ringN: N, mode: 'bond', types: ['paver', 'paver2'] });
+    covers(r, surfR, `ring ${name} N=${N}`); noOverlap(r, `ring ${name} N=${N}`);
+    assert.equal(r.layers.length, 2, `ring ${name} N=${N} uses both bricks`);
+    assert.equal(r.total.full + r.total.cut, pieces(r).length, `ring ${name} N=${N} counts add up`);
+    assert.equal(r.counts.paver.full + r.counts.paver.cut + r.counts.paver2.full + r.counts.paver2.cut, pieces(r).length);
+    const rings = [surfR.outline, ...(surfR.holes || [])], band = (N - 0.5) * 100;
+    for (const { type, res } of r.layers) for (const p of [...res.full.map(f => fullRing(res, f)), ...res.cut.map(c => c.ring)]) {
+      const ds = p.map(q => Math.min(...rings.map(o => edgeD(q, o)))), near = ds.some(d => d < band);
+      if (ds.some(d => Math.abs(d - band) < 1e-3)) continue;   // exactly on the band edge: either answer is fair
+      assert.equal(near, type.id === 'paver2', `ring ${name} N=${N}: ${type.id} brick ${near ? 'inside' : 'outside'} the border`);
+    }
+    if (name === 'rect') { assert.ok(share(r, 'paver2') > prev, 'a wider ring has more border bricks'); prev = share(r, 'paver2'); }
+  }
+  // a plain 1-brick border on 1800 x 1200 (bond, no gap): 18 x 12 bricks of 100 mm rows -> the outer row all round is 2*18 + 2*(12-2) bricks (a brick of the side columns is 200 long, so fewer): at least the 18 along each long edge
+  r = fillMix(pv, types, { ...base, mix: 'pattern', motif: 'ring', mode: 'bond', types: ['paver', 'paver2'] });   // ringN left out: default 1
+  assert.ok(r.counts.paver2.full + r.counts.paver2.cut >= 2 * 9, 'default border is one brick wide');
+  assert.deepEqual(fillMix(pv, types, { ...base, mix: 'pattern', motif: 'ring', mode: 'bond', types: ['paver', 'paver2'] }).counts, r.counts);
+  // no second brick: the plain fill, one type, same count as without a ring
+  r = fillMix(pv, types, { ...base, mix: 'pattern', motif: 'ring', ringN: 2, mode: 'bond', types: ['paver'] });
+  assert.deepEqual(Object.keys(r.counts), ['paver']); assert.deepEqual(r.counts, fillMix(pv, types, { ...base, mode: 'bond' }).counts);
+  // a border wider than the floor: everything is border, one layer, still covers
+  r = fillMix(pv, types, { ...base, mix: 'pattern', motif: 'ring', ringN: 20, mode: 'bond', types: ['paver', 'paver2'] });
+  covers(r, pv, 'ring N=20'); assert.deepEqual(Object.keys(r.counts), ['paver2']);
+}
 // a motif that does not fit the brick says so and lays the main brick
 r = fillMix(pv, types, { ...base, mix: 'pattern', motif: 'flower', types: ['paver', 'paver2'] });
 assert.equal(r.note, 'motif'); assert.deepEqual(Object.keys(r.counts), ['paver']);

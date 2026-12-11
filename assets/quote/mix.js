@@ -4,15 +4,16 @@
 // fill.mix: 'none' | 'zones' | 'patches' | 'pattern'. Old drafts have no mix field, which means 'none'.
 //   zones:   fill.zones [{outline, fill:{mode,types:[id],spacing,angle,pattern,cell}}]; earlier zones win, the surface fill covers the rest
 //   patches: fill.types + fill.ratio {id:n} + fill.seed; all types must share one footprint
-//   pattern: fill.motif 'flower'|'herringbone'|'basketweave'|'course', fill.motifN, fill.types [main, accent]; same footprint rule
+//   pattern: fill.motif 'flower'|'herringbone'|'basketweave'|'course'|'ring', fill.motifN (course), fill.ringN (ring), fill.types [main, accent]; same footprint rule
 import pc from '../vendor/polygon-clipping.esm.js';
-import { fillSurface, polyArea, bbox, rotate, selfIntersects } from './geom.js';
+import { fillSurface, fullRing, polyArea, bbox, rotate, selfIntersects } from './geom.js';
 
 export const MOTIFS = [
   { id: 'flower', name: 'Flower: one brick surrounded by six', needs: 'a hexagon brick' },
   { id: 'herringbone', name: 'Herringbone in two colours', needs: 'a rectangular brick' },
   { id: 'basketweave', name: 'Basket weave in two colours', needs: 'a brick twice as long as it is wide' },
   { id: 'course', name: 'A different row every N rows', needs: '' },
+  { id: 'ring', name: 'Border: a course of the second brick all round', needs: '' },
 ];
 
 const same = (p, q) => Math.abs(p[0] - q[0]) < 0.5 && Math.abs(p[1] - q[1]) < 0.5;
@@ -94,6 +95,25 @@ function motifSlot(u, fill, kind) {
   return ((f.j % n) + n) % n === 0 ? 1 : 0;
 }
 
+/** distance from point p to the nearest edge of the surface (its outline and its holes) */
+function edgeDist(p, rings) {
+  let m = Infinity;
+  for (const r of rings) for (let i = 0; i < r.length; i++) {
+    const a = r[i], b = r[(i + 1) % r.length], dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy;
+    const t = L ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L)) : 0;
+    m = Math.min(m, Math.hypot(a[0] + t * dx - p[0], a[1] + t * dy - p[1]));
+  }
+  return m;
+}
+/**
+ * border ring: a brick (whole or cut) is an accent when any corner of it lies in the band along the surface edge
+ * (and along the edge of every hole). The band is N rows deep: a brick of row N starts N-1 rows from the edge.
+ */
+function ringSlots(us, res, surface, N, gap, type) {
+  const b = bbox(type.outline), pitch = Math.min(b.w, b.h) + gap, band = (Math.max(1, N) - 0.5) * pitch, edges = [surface.outline, ...(surface.holes || [])];
+  return us.map(u => ((u.cut ? u.f.ring : fullRing(res, u.f)).some(p => edgeDist(p, edges) < band) ? 1 : 0));
+}
+
 /** split a fillSurface result into one result per slot */
 function split(res, us, slotOf, nSlots) {
   const parts = Array.from({ length: nSlots }, () => ({ ...res, full: [], cut: [], counts: { full: 0, cut: 0 } }));
@@ -139,8 +159,8 @@ export function fillMix(surface, types, fill) {
         const res = fillSurface(whole[0], used[0], fillFor(fl, used[0], true));
         if (res.tooMany) { out.tooMany = true; return out; }
         const us = units(res);
-        const slots = mix === 'patches' ? patchSlots(us, ids, ratio, fill.seed | 0 || 1) : null;
-        const parts = split(res, us, mix === 'patches' ? (u, n) => slots[n] : u => motifSlot(u, fill, kind), used.length);
+        const slots = mix === 'patches' ? patchSlots(us, ids, ratio, fill.seed | 0 || 1) : mix === 'pattern' && kind === 'ring' ? ringSlots(us, res, surface, fill.ringN | 0 || 1, fillFor(fl, used[0], true).spacing, used[0]) : null;
+        const parts = split(res, us, slots ? (u, n) => slots[n] : u => motifSlot(u, fill, kind), used.length);
         parts.forEach((p, i) => add(used[i], p));
         return out;
       }
