@@ -69,23 +69,25 @@ assert.equal(JSON.parse(build({}, {}, 1234.7).body).elapsed, 1235);
 // null form
 assert.equal(buildRequest(null, { design: design() }, 5000).ok, false);
 
-// 5. estimate tree: the server needs a finite total, depth <= 5, ids matching [A-Za-z0-9_-]{1,40}, lists <= 500
+// 5. what we send about the design: counts and areas only, NO money (the public site shows no prices)
 const est = JSON.parse(build().body).estimate;
-assert.equal(est.total, E.total); assert.equal(est.bricks, E.bricks); assert.equal(est.plasticKg, E.plasticKg); assert.equal(est.low, E.low); assert.equal(est.high, E.high);
+assert.equal(est.bricks, E.bricks); assert.equal(est.plasticKg, E.plasticKg);
 assert.deepEqual(est.surfaces, [{ id: 's1', name: 'Floor', areaMm2: 4e6, counts: { paver: { full: 190, cut: 10 } } }]);
-assert.equal(est.discountPct, E.discountPct);
+assert.deepEqual(est.perType.map(p => [p.id, p.used, p.cut]), [['paver', 200, 10]]);
+const keys = v => v && typeof v === 'object' ? Object.keys(v).concat(...Object.values(v).map(keys)) : [];
+for (const k of keys(est)) assert.ok(!/total|low|high|price|cost|unit|discount|gst|tax|extras|contingency|rupee/i.test(k), 'money key ' + k);
+const body = build().body;
+for (const money of [E.total, E.low, E.high, E.brickCost]) assert.ok(!body.includes(String(Math.round(money))), 'no price figure in the body: ' + money);
 const depth = (v, d = 0) => v && typeof v === 'object' ? Math.max(...Object.values(v).map(x => depth(x, d + 1)), d) : d;
 assert.ok(depth(est) <= 5, 'depth ' + depth(est));
-const ids = (v) => v && typeof v === 'object' ? Object.keys(v).concat(...Object.values(v).map(ids)) : [];
-for (const k of ids(est)) if (!Array.isArray(est) && isNaN(k)) assert.match(k, /^[A-Za-z0-9_-]{1,40}$/, 'key ' + k);
-// hostile / odd input in surfaces never breaks it and never leaks keys the server would reject
-const p = packEstimate([{ id: 'a', name: '<b>x</b>', areaMm2: 5, counts: { 'we ird key!': { full: 1, cut: 0 }, ok_1: { full: 2, cut: 'x' } } }, null, 5], { total: 10, bricks: 3 });
+for (const k of keys(est)) if (isNaN(k)) assert.match(k, /^[A-Za-z0-9_-]{1,40}$/, 'key ' + k);
+// hostile / odd input never breaks it and never leaks keys the server would reject, nor money keys
+const p = packEstimate([{ id: 'a', name: '<b>x</b>', areaMm2: 5, counts: { 'we ird key!': { full: 1, cut: 0 }, ok_1: { full: 2, cut: 'x' } } }, null, 5], { total: 10, bricks: 3, perType: [{ id: 'bad id', used: 1 }, { id: 'ok', used: 2, cost: 99, unit: 9 }] });
 assert.deepEqual(Object.keys(p.surfaces[0].counts), ['ok_1']); assert.deepEqual(p.surfaces[0].counts.ok_1, { full: 2, cut: 0 });
-assert.equal(p.surfaces.length, 1); assert.equal(p.total, 10);
-assert.equal(packEstimate([], null), null, 'no estimate -> omitted');
-assert.equal(packEstimate([], { total: NaN }), null);
+assert.equal(p.surfaces.length, 1); assert.ok(!('total' in p)); assert.deepEqual(p.perType, [{ id: 'ok', used: 2, cut: 0, buy: 0, kg: 0 }]);
+assert.equal(packEstimate([], null), null, 'no estimate -> omitted'); assert.equal(packEstimate([], {}), null, 'no surfaces -> omitted');
 assert.equal(JSON.parse(build({}, { estimate: null }).body).estimate, null, 'estimate may be missing');
-assert.ok(packEstimate(Array.from({ length: 900 }, (_, i) => ({ id: 's' + i, name: 'n', areaMm2: 1, counts: {} })), { total: 1 }).surfaces.length <= 500);
+assert.ok(packEstimate(Array.from({ length: 900 }, (_, i) => ({ id: 's' + i, name: 'n', areaMm2: 1, counts: {} })), { bricks: 1 }).surfaces.length <= 500);
 
 // 6. error mapping: friendly, never raw, field named for invalid
 for (const code of ['invalid', 'toolarge', 'limit', 'busy', 'server']) { const f = requestError(code); assert.ok(f.title && f.text && !f.text.includes(code), code); }
