@@ -64,6 +64,8 @@ for (const code of ['bad_link', 'not_ready', 'expired', 'server', 'busy', 'inval
 }
 assert.equal(buildModel({ ok: false, error: '<script>' }).error, 'server', 'unknown server error is generic');
 assert.equal(buildModel({ ok: false }).error, 'server');
+assert.equal(buildModel({ ok: false, error: 'notfound' }).error, 'bad_link', 'notfound = bad link');
+assert.equal(friendlyError('notfound').title, friendlyError('bad_link').title);
 assert.equal(friendlyError(new TypeError('Failed to fetch')).title.length > 0, true);
 assert.match(friendlyError(new TypeError('Failed to fetch')).text, /connection|internet|network/i);
 assert.match(friendlyError('not_ready').text, /not.*(ready|sent)/i);

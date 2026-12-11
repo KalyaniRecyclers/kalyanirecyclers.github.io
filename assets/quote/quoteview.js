@@ -29,7 +29,7 @@ const MESSAGES = {
 };
 /** code string, or an Error from fetch -> {title, text}. Never shows raw server text. */
 export function friendlyError(e) {
-  const code = typeof e === 'string' ? e : e instanceof Error ? 'network' : 'server';
+  const code = e === 'notfound' ? 'bad_link' : typeof e === 'string' ? e : e instanceof Error ? 'network' : 'server';
   const [title, text] = MESSAGES[code] || MESSAGES.server;
   return { title, text };
 }
@@ -37,7 +37,7 @@ export function friendlyError(e) {
 /** GAS response -> {ok:false, error} or {ok:true, ...model}. Never throws. */
 export function buildModel(resp) {
   if (!resp || typeof resp !== 'object' || Array.isArray(resp)) return { ok: false, error: 'server' };
-  if (resp.ok === false) return { ok: false, error: MESSAGES[resp.error] ? resp.error : 'server' };
+  if (resp.ok === false) return { ok: false, error: resp.error === 'notfound' ? 'bad_link' : MESSAGES[resp.error] ? resp.error : 'server' };
   const q = resp.quote;
   if (!q || typeof q !== 'object' || Array.isArray(q)) return { ok: false, error: 'server' };
   // kind and area are optional on a line; the kind may also come from the design the server returns alongside
