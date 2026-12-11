@@ -84,7 +84,8 @@ for (const k of keys(est)) if (isNaN(k)) assert.match(k, /^[A-Za-z0-9_-]{1,40}$/
 // hostile / odd input never breaks it and never leaks keys the server would reject, nor money keys
 const p = packEstimate([{ id: 'a', name: '<b>x</b>', areaMm2: 5, counts: { 'we ird key!': { full: 1, cut: 0 }, ok_1: { full: 2, cut: 'x' } } }, null, 5], { total: 10, bricks: 3, perType: [{ id: 'bad id', used: 1 }, { id: 'ok', used: 2, cost: 99, unit: 9 }] });
 assert.deepEqual(Object.keys(p.surfaces[0].counts), ['ok_1']); assert.deepEqual(p.surfaces[0].counts.ok_1, { full: 2, cut: 0 });
-assert.equal(p.surfaces.length, 1); assert.ok(!('total' in p)); assert.deepEqual(p.perType, [{ id: 'ok', used: 2, cut: 0, buy: 0, kg: 0 }]);
+assert.equal(p.surfaces.length, 1); assert.ok(!('total' in p)); assert.deepEqual(p.perType, [{ id: 'ok', used: 2, cut: 0 }], 'unknown numbers are left out, not sent as 0');
+assert.ok(!('plasticKg' in packEstimate([{ id: 'a', counts: {} }], { perType: [] })), 'no kg claimed when the page does not know it');
 assert.equal(packEstimate([], null), null, 'no estimate -> omitted'); assert.equal(packEstimate([], {}), null, 'no surfaces -> omitted');
 assert.equal(JSON.parse(build({}, { estimate: null }).body).estimate, null, 'estimate may be missing');
 assert.ok(packEstimate(Array.from({ length: 900 }, (_, i) => ({ id: 's' + i, name: 'n', areaMm2: 1, counts: {} })), { bricks: 1 }).surfaces.length <= 500);

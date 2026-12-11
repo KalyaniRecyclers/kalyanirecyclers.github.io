@@ -36,6 +36,7 @@ export function nameOk(raw) {
 }
 
 const cnt = v => Number.isFinite(+v) && +v > 0 ? +v : 0;
+const opt = (o, src, keys) => { for (const k of keys) if (src[k] != null && src[k] !== '' && Number.isFinite(+src[k]) && +src[k] >= 0) o[k] = +src[k]; return o; };   // only what the page really knows
 const ID = /^[A-Za-z0-9_\-]{1,40}$/;
 /**
  * What the visitor designed, as numbers only: surfaces [{id,name,areaMm2,counts:{typeId:{full,cut}}}], bricks, plasticKg,
@@ -50,8 +51,8 @@ export function packEstimate(surfaces, E) {
     return { id: String(s.id ?? '').slice(0, 40), name: (nameOk(s.name) || 'Surface'), areaMm2: cnt(s.areaMm2), counts };
   });
   if (!surf.length) return null;
-  return { surfaces: surf, bricks: cnt(E.bricks), plasticKg: cnt(E.plasticKg),
-    perType: (Array.isArray(E.perType) ? E.perType : []).slice(0, 100).filter(p => p && ID.test(String(p.id))).map(p => ({ id: String(p.id), used: cnt(p.used), cut: cnt(p.cut), buy: cnt(p.buy), kg: cnt(p.kg) })) };
+  return { surfaces: surf, ...opt({}, E, ['bricks', 'plasticKg']),
+    perType: (Array.isArray(E.perType) ? E.perType : []).slice(0, 100).filter(p => p && ID.test(String(p.id))).map(p => opt({ id: String(p.id), used: cnt(p.used), cut: cnt(p.cut) }, p, ['buy', 'kg'])) };
 }
 
 const B64 = /^[A-Za-z0-9+\/]+={0,2}$/;

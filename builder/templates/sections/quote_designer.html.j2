@@ -194,6 +194,26 @@
     <p class="qd-dlg-actions"><button value="cancel" class="qd-btn">Cancel</button> <button type="button" class="qd-btn qd-btn--solid" id="qd-brick-save">Save brick</button></p>
   </form>
 </dialog>
+<dialog class="qd-dlg" id="qd-dlg-request" aria-labelledby="qd-req-h">
+  <form id="qd-req-form" novalidate>
+    <h2 id="qd-req-h">Request a quote</h2>
+    <p class="qd-note">A person will look at your design and send you a priced quote by email. This page shows no prices.</p>
+    <label class="qd-fld">Your name <input name="name" id="qd-req-name" autocomplete="name" maxlength="80" required aria-describedby="qd-req-err-name"></label>
+    <p class="qd-err" id="qd-req-err-name" role="alert"></p>
+    <label class="qd-fld">Email (we send the quote here) <input name="email" id="qd-req-email" type="email" autocomplete="email" inputmode="email" maxlength="254" required aria-describedby="qd-req-err-email"></label>
+    <p class="qd-err" id="qd-req-err-email" role="alert"></p>
+    <label class="qd-fld">Phone (optional) <input name="phone" id="qd-req-phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="25" aria-describedby="qd-req-err-phone"></label>
+    <p class="qd-err" id="qd-req-err-phone" role="alert"></p>
+    <div class="qd-hp" aria-hidden="true"><label>Leave this empty <input name="website" id="qd-req-web" tabindex="-1" autocomplete="off"></label></div>
+    <p class="qd-warn" id="qd-req-msg" role="alert" hidden></p>
+    <p class="qd-dlg-actions"><button type="button" class="qd-btn" id="qd-req-cancel">Cancel</button> <button type="submit" class="qd-btn qd-btn--solid" id="qd-req-send" disabled>Send request</button></p>
+  </form>
+  <div id="qd-req-done" hidden>
+    <h2>Thank you</h2>
+    <p>We have your request. A person will send you a quote by email to <strong id="qd-req-who"></strong>. Please also check your spam folder.</p>
+    <p class="qd-dlg-actions"><button type="button" class="qd-btn qd-btn--solid" id="qd-req-close">Close</button></p>
+  </div>
+</dialog>
 <div class="qd-tip" id="qd-tip" role="dialog" aria-label="Tutorial step" hidden>
   <p id="qd-tip-text"></p>
   <p class="qd-dlg-actions"><button type="button" class="qd-btn" id="qd-tip-skip">Skip</button> <button type="button" class="qd-btn qd-btn--solid" id="qd-tip-next">Next</button></p>
@@ -207,6 +227,8 @@
   "/assets/quote/tiler.js":"{{ asset('/assets/quote/tiler.js') }}",
   "/assets/quote/mix.js":"{{ asset('/assets/quote/mix.js') }}",
   "/assets/quote/place.js":"{{ asset('/assets/quote/place.js') }}",
-  "/assets/quote/building.js":"{{ asset('/assets/quote/building.js') }}"
+  "/assets/quote/building.js":"{{ asset('/assets/quote/building.js') }}",
+  "/assets/quote/requestform.js":"{{ asset('/assets/quote/requestform.js') }}",
+  "/assets/quote/requestdialog.js":"{{ asset('/assets/quote/requestdialog.js') }}"
 }}</script>
 <script type="module" src="{{ asset('/assets/quote/designer.js') }}"></script>

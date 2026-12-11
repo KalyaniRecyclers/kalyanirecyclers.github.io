@@ -8,6 +8,7 @@ import { manualResult, brickRing, chooseGhost, pick, turnBy, norm360, offFloorIn
 import { addRoom, roomId, deriveWalls, buildSurfaces, openingRing, fitHoles, explodeOffsets, migrate, standingPlace, wallOutline, OPENINGS } from './building.js';
 import { solve, repair, MAX_VERTS } from './tiler.js';
 import { fmtLen, fmtArea, toField, unitName, parseLen } from './units.js';
+import './requestdialog.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -759,8 +760,21 @@ $('qd-view').addEventListener('click', e => {
   topView = !topView; e.currentTarget.setAttribute('aria-pressed', topView); controls.enableRotate = !topView; frame();
 });
 // The request form is a separate dialog (built later). It listens for this event and calls preventDefault() to say it took over.
+// summary(): brick counts and areas per surface, no prices. snapshot(): renders now, so the canvas can be copied in the same frame.
+function requestSummary() {
+  const surfaces = [], perType = {};
+  for (const s of (isBuilding() ? S.surfaces : [S.surface])) {
+    const c = results.get(s.id);
+    if (!c || !c.res || c.res.tooMany) continue;
+    surfaces.push({ id: s.id, name: s.name, areaMm2: c.res.areaMm2 != null ? c.res.areaMm2 : c.area, counts: c.res.counts });
+    for (const id in c.res.counts) { const p = perType[id] || (perType[id] = { id, used: 0, cut: 0 }); p.cut += c.res.counts[id].cut; p.used += c.res.counts[id].full + c.res.counts[id].cut; }
+  }
+  const types = Object.values(perType);
+  return { surfaces, estimate: { bricks: types.reduce((n, p) => n + p.used, 0), perType: types } };
+}
 $('qd-request').addEventListener('click', () => {
-  if (document.dispatchEvent(new CustomEvent('qd:request', { cancelable: true, detail: { design: S } }))) toast('The request form is not ready yet. Please call us and we will take your design.');
+  const snapshot = () => { if (renderer) { camera.updateMatrixWorld(); renderer.render(scene, camera); } return canvas; };
+  if (document.dispatchEvent(new CustomEvent('qd:request', { cancelable: true, detail: { design: S, summary: requestSummary, snapshot } }))) toast('The request form is not ready yet. Please call us and we will take your design.');
 });
 $('qd-reset').addEventListener('click', () => {
   if (!confirm('Start again with a plain rectangle? Your changes will be lost.')) return;

@@ -88,3 +88,11 @@
   .qd-stage{position:relative;top:0;height:64vh}
 }
 @media(prefers-reduced-motion:reduce){.qd-toast{transition:none}}
+
+/* request dialog */
+.qd-fld{display:block;margin:var(--s1) 0 0;font-weight:600}
+.qd-fld input{display:block;width:100%;margin-top:4px;font-weight:400}
+.qd-err{margin:2px 0 0;min-height:0;color:#9b1c1c;font-size:.9rem}
+.qd-err:empty{display:none}
+.qd-hp{position:absolute!important;left:-10000px;top:auto;width:1px;height:1px;overflow:hidden}
+#qd-req-send:disabled{opacity:.55;cursor:not-allowed}
