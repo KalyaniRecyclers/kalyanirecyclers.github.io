@@ -503,3 +503,4 @@ body:has(.story-banner--cover) .site-header.is-solid:not(.nav-open) .nav>ul>li>a
   .story-hint{display:none}
 }
 @media(max-width:700px){.story-hint{display:none}}
+.nav .nav-quote{color:var(--white);padding:0 var(--s2);min-height:44px} .nav .nav-quote:hover{color:var(--white)}

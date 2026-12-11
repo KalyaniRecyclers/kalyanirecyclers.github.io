@@ -39,6 +39,7 @@
         <li><a href="{{ item.path }}"{% if item.path == nav_path %} aria-current="page"{% endif %}>{{ item.label }}</a></li>
         {% endif %}
         {% endfor %}
+        {% if site.quote_button and site.pages.quote %}<li><a class="btn btn--accent nav-quote" href="{{ site.pages.quote.path }}">Get a quote</a></li>{% endif %}
       </ul>
     </nav>
   </div>

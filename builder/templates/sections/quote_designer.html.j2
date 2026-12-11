@@ -1,0 +1,134 @@
+<section class="page-header">
+  <div class="container">
+    <div>
+      <h1>{{ section.heading }}</h1>
+      {% if section.lead %}<p class="lead">{{ section.lead }}</p>{% endif %}
+    </div>
+  </div>
+</section>
+<link rel="stylesheet" href="{{ asset('/assets/quote/quote.css') }}">
+<section class="qd" id="qd" aria-label="Floor designer">
+  <noscript><p class="qd-card">The designer needs JavaScript. Please call us instead: {% for p in site.contact.phones %}<a href="tel:{{ p.tel }}">{{ p.display }}</a>{% if not loop.last %}, {% endif %}{% endfor %}.</p></noscript>
+  <div class="qd-bar" role="toolbar" aria-label="Designer tools">
+    <button type="button" class="qd-btn" id="qd-settings">Settings</button>
+    <button type="button" class="qd-btn" id="qd-edit" aria-pressed="true" title="Click the floor to add a dot, drag a dot to move it, right-click a dot to delete it">Edit dots</button>
+    <button type="button" class="qd-btn" id="qd-view" aria-pressed="false">Top view</button>
+    <button type="button" class="qd-btn" id="qd-help">Tutorial</button>
+    <button type="button" class="qd-btn" id="qd-reset">Start again</button>
+  </div>
+  <div class="qd-main">
+    <div class="qd-stage" id="qd-stage">
+      <canvas id="qd-canvas" aria-label="3D view of your floor. Use the panel on the right to change it with numbers."></canvas>
+      <div class="qd-labels" id="qd-labels" aria-hidden="true"></div>
+      <p class="qd-hint" id="qd-hint">Click the floor to add a dot. Drag a dot to move it. Right-click a dot to delete it.</p>
+      <p class="qd-toast" id="qd-toast" role="status"></p>
+    </div>
+    <div class="qd-side">
+      <div class="qd-card" id="qd-p-shape">
+        <h2>1. Shape of the floor</h2>
+        <div class="qd-row" role="group" aria-label="Ready-made shapes">
+          <button type="button" class="qd-chip" data-shape="rect">Rectangle</button>
+          <button type="button" class="qd-chip" data-shape="L">L shape</button>
+          <button type="button" class="qd-chip" data-shape="U">U shape</button>
+          <button type="button" class="qd-chip" data-shape="hexagon">Hexagon</button>
+          <button type="button" class="qd-chip" data-shape="circle">Round</button>
+        </div>
+        <div class="qd-row">
+          <label>Width <input id="qd-w" inputmode="decimal" size="6"> <span class="qd-u-big"></span></label>
+          <label>Length <input id="qd-l" inputmode="decimal" size="6"> <span class="qd-u-big"></span></label>
+        </div>
+        <p class="qd-sum" id="qd-shape-sum"></p>
+        <p class="qd-warn" id="qd-shape-warn" hidden>The edges cross each other. Move a dot so the outline does not cross itself.</p>
+        <table class="qd-dots">
+          <caption>Dots. Type a number to move a dot or to change the length of an edge.</caption>
+          <thead><tr><th scope="col">#</th><th scope="col">Across <span class="qd-u-big"></span></th><th scope="col">Up <span class="qd-u-big"></span></th><th scope="col">To next dot <span class="qd-u-big"></span></th></tr></thead>
+          <tbody id="qd-dots"></tbody>
+        </table>
+      </div>
+      <div class="qd-card" id="qd-p-bricks">
+        <h2>2. Bricks</h2>
+        <label class="qd-field">Brick shape
+          <select id="qd-type"></select>
+        </label>
+        <div class="qd-row">
+          <label>Colour <input type="color" id="qd-color"></label>
+          <label>Thickness <input id="qd-height" inputmode="decimal" size="5"> <span class="qd-u-small"></span></label>
+          <button type="button" class="qd-chip" id="qd-newbrick">Design a new brick</button>
+        </div>
+        <label class="qd-field">How to lay them
+          <select id="qd-mode">
+            <option value="repeat">Grid: straight rows and columns</option>
+            <option value="bond">Running bond: every row shifted half a brick</option>
+            <option value="tessellate">Tessellate: shapes interlock</option>
+            <option value="pattern">Pattern</option>
+          </select>
+        </label>
+        <label class="qd-field" id="qd-pattern-wrap" hidden>Pattern
+          <select id="qd-pattern"><option value="herringbone">Herringbone</option><option value="basketweave">Basket weave</option></select>
+        </label>
+        <div class="qd-row">
+          <label>Gap between bricks <input id="qd-spacing" inputmode="decimal" size="5"> <span class="qd-u-small"></span></label>
+          <label>Turn the pattern <input id="qd-angle" inputmode="decimal" size="4"> degrees</label>
+        </div>
+        <p class="qd-note" id="qd-lay-note"></p>
+      </div>
+      <div class="qd-card" id="qd-p-est">
+        <h2>3. Rough price</h2>
+        <div id="qd-est" aria-live="polite"></div>
+        <p class="qd-disclaimer">This is a rough estimate of the building. Extra things we need, such as nails, mortar and labour, are included. It can be wrong. To get a clearer estimate, send a request and a person from Kalyani Recyclers will work out the exact price.</p>
+        <p class="qd-note" id="qd-placeholder" hidden>Prices use sample rates until our price list is published.</p>
+        <button type="button" class="btn btn--accent" id="qd-request" hidden>Request a human quote</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<dialog class="qd-dlg" id="qd-dlg-tut">
+  <form method="dialog">
+    <h2>Tutorial?</h2>
+    <p>Would you like a one-minute tour of the buttons?</p>
+    <p class="qd-dlg-actions"><button value="no" class="qd-btn">No thanks</button> <button value="yes" class="qd-btn qd-btn--solid" autofocus>Yes, show me</button></p>
+  </form>
+</dialog>
+<dialog class="qd-dlg" id="qd-dlg-settings">
+  <form method="dialog">
+    <h2>Settings</h2>
+    <fieldset><legend>Units</legend>
+      <label><input type="radio" name="units" value="metric"> Metric (metres, mm)</label>
+      <label><input type="radio" name="units" value="imperial"> Imperial (feet, inches)</label>
+    </fieldset>
+    <fieldset><legend>What are you designing?</legend>
+      <label><input type="radio" name="mode" value="floor"> Floor</label>
+      <label><input type="radio" name="mode" value="wall" disabled> Wall (coming soon)</label>
+      <label><input type="radio" name="mode" value="building" disabled> Building (coming soon)</label>
+    </fieldset>
+    <p class="qd-dlg-actions"><button value="ok" class="qd-btn qd-btn--solid">Done</button></p>
+  </form>
+</dialog>
+<dialog class="qd-dlg" id="qd-dlg-brick">
+  <form method="dialog" id="qd-brick-form">
+    <h2>Design a brick</h2>
+    <p class="qd-note">Click to add a dot, drag a dot to move it, right-click a dot to delete it. The square is 400 mm wide.</p>
+    <svg id="qd-brick-svg" viewBox="0 0 400 400" role="img" aria-label="Brick outline editor"></svg>
+    <p class="qd-sum" id="qd-brick-size"></p>
+    <p class="qd-warn" id="qd-brick-warn" hidden></p>
+    <div class="qd-row">
+      <label>Name <input id="qd-brick-name" maxlength="40" size="16"></label>
+      <label>Colour <input type="color" id="qd-brick-color" value="#6b7f8c"></label>
+      <label>Thickness <input id="qd-brick-height" inputmode="decimal" size="5"> <span class="qd-u-small"></span></label>
+    </div>
+    <p class="qd-dlg-actions"><button value="cancel" class="qd-btn">Cancel</button> <button type="button" class="qd-btn qd-btn--solid" id="qd-brick-save">Save brick</button></p>
+  </form>
+</dialog>
+<div class="qd-tip" id="qd-tip" role="dialog" aria-label="Tutorial step" hidden>
+  <p id="qd-tip-text"></p>
+  <p class="qd-dlg-actions"><button type="button" class="qd-btn" id="qd-tip-skip">Skip</button> <button type="button" class="qd-btn qd-btn--solid" id="qd-tip-next">Next</button></p>
+</div>
+
+<script type="importmap">{"imports":{
+  "three":"/assets/vendor/three.module.min.js",
+  "/assets/quote/geom.js":"{{ asset('/assets/quote/geom.js') }}",
+  "/assets/quote/units.js":"{{ asset('/assets/quote/units.js') }}",
+  "/assets/quote/estimate.js":"{{ asset('/assets/quote/estimate.js') }}"
+}}</script>
+<script type="module" src="{{ asset('/assets/quote/designer.js') }}"></script>

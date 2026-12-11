@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Get a Quote | Kalyani Recyclers</title>
+<meta name="description" content="Design your own floor in 3D with recycled plastic bricks and get a rough price instantly.">
+<link rel="canonical" href="https://kalyanirecyclers.in/quote/">
+<meta name="robots" content="noindex"><meta property="og:type" content="website">
+<meta property="og:site_name" content="Kalyani Recyclers">
+<meta property="og:title" content="Get a Quote | Kalyani Recyclers">
+<meta property="og:description" content="Design your own floor in 3D with recycled plastic bricks and get a rough price instantly.">
+<meta property="og:url" content="https://kalyanirecyclers.in/quote/">
+<meta property="og:image" content="https://kalyanirecyclers.in/assets/img/hero-parking-1280.webp">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/webp" href="/assets/img/logo-213.webp">
+<script>document.documentElement.classList.add('js')</script>
+<link rel="preload" href="/assets/fonts/fraunces.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/css/site.css?v=7882920b">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Organization", "email": "info@kalyanirecyclers.in", "logo": "https://kalyanirecyclers.in/assets/img/logo-213.webp", "name": "Kalyani Recyclers", "telephone": "+919819225823", "url": "https://kalyanirecyclers.in"}</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="container">
+    <a class="brand" href="/"><img src="/assets/img/logo-213.webp" srcset="/assets/img/logo-213.webp 213w" sizes="52px" width="213" height="250" alt=""><span>Kalyani Recyclers</span></a>
+    <button class="nav-toggle" aria-expanded="false" aria-controls="nav" aria-label="Menu">&#9776;</button>
+    <nav class="nav" id="nav" aria-label="Main">
+      <ul>
+        <li><a href="/">Home</a></li>
+        <li><a href="/kalyani-recyclers/">About Us</a></li>
+        <li><a href="/recycling-hero/">Recycling Heroes</a></li>
+        <li class="has-sub"><a href="#" aria-haspopup="true">Gallery</a>
+          <ul class="sub"><li><a href="/photo-gallery/">Event Gallery</a></li><li><a href="/laying-photos/">Completed Projects</a></li><li><a href="/awards-recognition/">Awards &amp; Recognition</a></li><li><a href="/video-gallery/">Video Gallery</a></li></ul>
+        </li>
+        <li><a href="/contact-five/">Contact</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+<div class="sec" data-section-id="s1"><section class="page-header">
+  <div class="container">
+    <div>
+      <h1>Design your floor</h1>
+<p class="lead">Draw the shape, pick the bricks and see a rough price straight away. Happy with it? Send it to us for a proper quote.</p>    </div>
+  </div>
+</section>
+<link rel="stylesheet" href="/assets/quote/quote.css?v=82cd6f1f">
+<section class="qd" id="qd" aria-label="Floor designer">
+  <noscript><p class="qd-card">The designer needs JavaScript. Please call us instead: <a href="tel:+919819225823">+91 98192 25823</a>, <a href="tel:+919845065810">+91 98450 65810</a>.</p></noscript>
+  <div class="qd-bar" role="toolbar" aria-label="Designer tools">
+    <button type="button" class="qd-btn" id="qd-settings">Settings</button>
+    <button type="button" class="qd-btn" id="qd-edit" aria-pressed="true" title="Click the floor to add a dot, drag a dot to move it, right-click a dot to delete it">Edit dots</button>
+    <button type="button" class="qd-btn" id="qd-view" aria-pressed="false">Top view</button>
+    <button type="button" class="qd-btn" id="qd-help">Tutorial</button>
+    <button type="button" class="qd-btn" id="qd-reset">Start again</button>
+  </div>
+  <div class="qd-main">
+    <div class="qd-stage" id="qd-stage">
+      <canvas id="qd-canvas" aria-label="3D view of your floor. Use the panel on the right to change it with numbers."></canvas>
+      <div class="qd-labels" id="qd-labels" aria-hidden="true"></div>
+      <p class="qd-hint" id="qd-hint">Click the floor to add a dot. Drag a dot to move it. Right-click a dot to delete it.</p>
+      <p class="qd-toast" id="qd-toast" role="status"></p>
+    </div>
+    <div class="qd-side">
+      <div class="qd-card" id="qd-p-shape">
+        <h2>1. Shape of the floor</h2>
+        <div class="qd-row" role="group" aria-label="Ready-made shapes">
+          <button type="button" class="qd-chip" data-shape="rect">Rectangle</button>
+          <button type="button" class="qd-chip" data-shape="L">L shape</button>
+          <button type="button" class="qd-chip" data-shape="U">U shape</button>
+          <button type="button" class="qd-chip" data-shape="hexagon">Hexagon</button>
+          <button type="button" class="qd-chip" data-shape="circle">Round</button>
+        </div>
+        <div class="qd-row">
+          <label>Width <input id="qd-w" inputmode="decimal" size="6"> <span class="qd-u-big"></span></label>
+          <label>Length <input id="qd-l" inputmode="decimal" size="6"> <span class="qd-u-big"></span></label>
+        </div>
+        <p class="qd-sum" id="qd-shape-sum"></p>
+        <p class="qd-warn" id="qd-shape-warn" hidden>The edges cross each other. Move a dot so the outline does not cross itself.</p>
+        <table class="qd-dots">
+          <caption>Dots. Type a number to move a dot or to change the length of an edge.</caption>
+          <thead><tr><th scope="col">#</th><th scope="col">Across <span class="qd-u-big"></span></th><th scope="col">Up <span class="qd-u-big"></span></th><th scope="col">To next dot <span class="qd-u-big"></span></th></tr></thead>
+          <tbody id="qd-dots"></tbody>
+        </table>
+      </div>
+      <div class="qd-card" id="qd-p-bricks">
+        <h2>2. Bricks</h2>
+        <label class="qd-field">Brick shape
+          <select id="qd-type"></select>
+        </label>
+        <div class="qd-row">
+          <label>Colour <input type="color" id="qd-color"></label>
+          <label>Thickness <input id="qd-height" inputmode="decimal" size="5"> <span class="qd-u-small"></span></label>
+          <button type="button" class="qd-chip" id="qd-newbrick">Design a new brick</button>
+        </div>
+        <label class="qd-field">How to lay them
+          <select id="qd-mode">
+            <option value="repeat">Grid: straight rows and columns</option>
+            <option value="bond">Running bond: every row shifted half a brick</option>
+            <option value="tessellate">Tessellate: shapes interlock</option>
+            <option value="pattern">Pattern</option>
+          </select>
+        </label>
+        <label class="qd-field" id="qd-pattern-wrap" hidden>Pattern
+          <select id="qd-pattern"><option value="herringbone">Herringbone</option><option value="basketweave">Basket weave</option></select>
+        </label>
+        <div class="qd-row">
+          <label>Gap between bricks <input id="qd-spacing" inputmode="decimal" size="5"> <span class="qd-u-small"></span></label>
+          <label>Turn the pattern <input id="qd-angle" inputmode="decimal" size="4"> degrees</label>
+        </div>
+        <p class="qd-note" id="qd-lay-note"></p>
+      </div>
+      <div class="qd-card" id="qd-p-est">
+        <h2>3. Rough price</h2>
+        <div id="qd-est" aria-live="polite"></div>
+        <p class="qd-disclaimer">This is a rough estimate of the building. Extra things we need, such as nails, mortar and labour, are included. It can be wrong. To get a clearer estimate, send a request and a person from Kalyani Recyclers will work out the exact price.</p>
+        <p class="qd-note" id="qd-placeholder" hidden>Prices use sample rates until our price list is published.</p>
+        <button type="button" class="btn btn--accent" id="qd-request" hidden>Request a human quote</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<dialog class="qd-dlg" id="qd-dlg-tut">
+  <form method="dialog">
+    <h2>Tutorial?</h2>
+    <p>Would you like a one-minute tour of the buttons?</p>
+    <p class="qd-dlg-actions"><button value="no" class="qd-btn">No thanks</button> <button value="yes" class="qd-btn qd-btn--solid" autofocus>Yes, show me</button></p>
+  </form>
+</dialog>
+<dialog class="qd-dlg" id="qd-dlg-settings">
+  <form method="dialog">
+    <h2>Settings</h2>
+    <fieldset><legend>Units</legend>
+      <label><input type="radio" name="units" value="metric"> Metric (metres, mm)</label>
+      <label><input type="radio" name="units" value="imperial"> Imperial (feet, inches)</label>
+    </fieldset>
+    <fieldset><legend>What are you designing?</legend>
+      <label><input type="radio" name="mode" value="floor"> Floor</label>
+      <label><input type="radio" name="mode" value="wall" disabled> Wall (coming soon)</label>
+      <label><input type="radio" name="mode" value="building" disabled> Building (coming soon)</label>
+    </fieldset>
+    <p class="qd-dlg-actions"><button value="ok" class="qd-btn qd-btn--solid">Done</button></p>
+  </form>
+</dialog>
+<dialog class="qd-dlg" id="qd-dlg-brick">
+  <form method="dialog" id="qd-brick-form">
+    <h2>Design a brick</h2>
+    <p class="qd-note">Click to add a dot, drag a dot to move it, right-click a dot to delete it. The square is 400 mm wide.</p>
+    <svg id="qd-brick-svg" viewBox="0 0 400 400" role="img" aria-label="Brick outline editor"></svg>
+    <p class="qd-sum" id="qd-brick-size"></p>
+    <p class="qd-warn" id="qd-brick-warn" hidden></p>
+    <div class="qd-row">
+      <label>Name <input id="qd-brick-name" maxlength="40" size="16"></label>
+      <label>Colour <input type="color" id="qd-brick-color" value="#6b7f8c"></label>
+      <label>Thickness <input id="qd-brick-height" inputmode="decimal" size="5"> <span class="qd-u-small"></span></label>
+    </div>
+    <p class="qd-dlg-actions"><button value="cancel" class="qd-btn">Cancel</button> <button type="button" class="qd-btn qd-btn--solid" id="qd-brick-save">Save brick</button></p>
+  </form>
+</dialog>
+<div class="qd-tip" id="qd-tip" role="dialog" aria-label="Tutorial step" hidden>
+  <p id="qd-tip-text"></p>
+  <p class="qd-dlg-actions"><button type="button" class="qd-btn" id="qd-tip-skip">Skip</button> <button type="button" class="qd-btn qd-btn--solid" id="qd-tip-next">Next</button></p>
+</div>
+
+<script type="importmap">{"imports":{
+  "three":"/assets/vendor/three.module.min.js",
+  "/assets/quote/geom.js":"/assets/quote/geom.js?v=321e0a78",
+  "/assets/quote/units.js":"/assets/quote/units.js?v=81e43071",
+  "/assets/quote/estimate.js":"/assets/quote/estimate.js?v=b560160b"
+}}</script>
+<script type="module" src="/assets/quote/designer.js?v=69fbd351"></script></div>
+</main>
+
+<footer class="site-footer">
+  <div class="container">
+    <div class="cols">
+      <div><h2>Kalyani Recyclers</h2><p>We Reshape Your Waste</p></div>
+      <div><h2>Pages</h2><ul>
+<li><a href="/">Home</a></li><li><a href="/kalyani-recyclers/">About Us</a></li><li><a href="/recycling-hero/">Recycling Heroes</a></li><li><a href="/photo-gallery/">Event Gallery</a></li><li><a href="/laying-photos/">Completed Projects</a></li><li><a href="/awards-recognition/">Awards &amp; Recognition</a></li><li><a href="/video-gallery/">Video Gallery</a></li><li><a href="/contact-five/">Contact</a></li>      </ul></div>
+      <div><h2>Contact</h2><ul>
+<li><a href="tel:+919819225823">+91 98192 25823</a></li><li><a href="tel:+919845065810">+91 98450 65810</a></li><li><a href="mailto:info@kalyanirecyclers.in">info@kalyanirecyclers.in</a></li><li>Monday – Saturday: 8:00 AM – 6:00 PM</li><li>Sunday: Closed</li>      </ul></div>
+    </div>
+    <p class="legal"><span>© Kalyani Recyclers</span><button type="button" class="calm-toggle" aria-pressed="false">Pause animations</button></p>
+  </div>
+</footer>
+
+<script>window.CALLBACK_URL="https://script.google.com/macros/s/AKfycbyvItBmSyUysrg-SSJilCAlu6x20Vt2BM_BjgXuonZ7ichsqFhoipUXlYwCHTgvgpGc8A/exec";window.ANALYTICS_URL=window.CALLBACK_URL;</script><script src="/assets/js/site.js?v=d92e9d21" defer></script>
+<script src="/assets/js/bricks.js?v=cac167f7" defer></script>
+</body>
+</html>

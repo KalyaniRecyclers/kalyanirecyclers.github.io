@@ -8,6 +8,7 @@
   },
   "domain": "kalyanirecyclers.in",
   "indexable": false,
+  "quote_button": false,
   "contact": {
     "phones": [
       {
@@ -1065,6 +1066,21 @@
           "eyebrow": "Enquiry",
           "heading": "Request a call back",
           "text": "Leave your name and number and we will call you back."
+        }
+      ]
+    },
+    "quote": {
+      "path": "/quote/",
+      "noindex": true,
+      "title": "Get a Quote | Kalyani Recyclers",
+      "description": "Design your own floor in 3D with recycled plastic bricks and get a rough price instantly.",
+      "sections": [
+        {
+          "id": "s1",
+          "type": "quote_designer",
+          "visible": true,
+          "heading": "Design your floor",
+          "lead": "Draw the shape, pick the bricks and see a rough price straight away. Happy with it? Send it to us for a proper quote."
         }
       ]
     }
