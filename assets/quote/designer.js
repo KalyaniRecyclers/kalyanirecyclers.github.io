@@ -4,7 +4,7 @@ import { OrbitControls } from '../vendor/OrbitControls.js';
 import { PRESET_TYPES, presetShape, bbox, perimeter, polyArea, normalize, rect, selfIntersects } from './geom.js';
 import { estimate, mixSummary, DEFAULT_BASELINE, rupees } from './estimate.js';
 import { fillMix, sharedFootprint, MOTIFS } from './mix.js';
-import { manualResult, brickRing, chooseGhost, pick, turnBy, norm360 } from './place.js';
+import { manualResult, brickRing, chooseGhost, pick, turnBy, norm360, offFloorIndices, makeHistory } from './place.js';
 import { solve } from './tiler.js';
 import { fmtLen, fmtArea, toField, unitName, parseLen } from './units.js';
 
@@ -619,7 +619,7 @@ $('qd-brick-save').addEventListener('click', () => {
 const STEPS = [
   ['#qd-settings', 'Settings: switch between metric and imperial units.'],
   ['#qd-edit', 'Edit dots: click the floor to add a dot, drag a dot to move it, right-click a dot to delete it. The floor is highlighted in green.'],
-  ['#qd-place', 'Place bricks: lay every brick yourself. Click to place one, right-click a brick to remove it. R or the mouse wheel turns it 15 degrees, hold Ctrl for 1 degree. Snap lines it up with its neighbours, Free puts it exactly where you point. Green means it interlocks, red means it overlaps.'],
+  ['#qd-place', 'Place bricks: lay every brick yourself. Click to place one, right-click a brick to remove it. R or the mouse wheel turns it 15 degrees, hold Ctrl for 1 degree. Snap lines it up with its neighbours, Free puts it exactly where you point. Green means it interlocks, red means it overlaps. Ctrl+Z undoes, Ctrl+Y redoes.'],
   ['#qd-view', 'Top view looks straight down on the floor. Press it again for the 3D view. Drag to turn the view, scroll to zoom.'],
   ['#qd-p-shape', 'Pick a ready-made shape, or type exact distances between the dots.'],
   ['#qd-p-bricks', 'Choose a brick, its colour, the gap and how the bricks are laid. You can design your own brick shape too.'],
@@ -676,10 +676,12 @@ function initPlaceMode(ctx) {
   const bRot = mk('qd-rot', 'Turn 15°', 'Turn the brick 15 degrees (keyboard: R, or the mouse wheel).');
   const bFine = mk('qd-rot1', 'Turn 1°', 'Turn the brick 1 degree (keyboard: Ctrl + R, or Ctrl + mouse wheel).');
   const bUndo = mk('qd-undo', 'Remove last', 'Remove the brick you placed last.');
+  const bHU = mk('qd-hundo', 'Undo', 'Undo the last brick you placed or removed (Ctrl + Z).'), bHR = mk('qd-hredo', 'Redo', 'Redo what you undid (Ctrl + Shift + Z, or Ctrl + Y).');
+  const hist = makeHistory(); let histArr = null;   // undo / redo of hand-placed bricks: this visit only, never saved, last 100 steps
   const chip = document.createElement('span'); chip.id = 'qd-rotval'; chip.className = 'qd-chip'; chip.style.cssText = 'display:inline-flex;align-items:center;cursor:default';
   chip.title = 'Angle of the brick'; chip.setAttribute('aria-live', 'polite');
   bPlace.setAttribute('aria-pressed', 'false'); bSnap.setAttribute('aria-pressed', 'true');
-  const extras = [bSnap, bRot, bFine, chip, bUndo];
+  const extras = [bSnap, bRot, bFine, chip, bUndo, bHU, bHR];
   for (const b of extras) b.hidden = true;
   $('qd-edit').after(bPlace, ...extras);
   const showAngle = a => { chip.textContent = 'Angle ' + +norm360(a).toFixed(1) + '°'; };
@@ -736,7 +738,14 @@ function initPlaceMode(ctx) {
   bSnap.addEventListener('click', () => { snapOn = !snapOn; bSnap.textContent = 'Snap: ' + (snapOn ? 'on' : 'off'); bSnap.setAttribute('aria-pressed', snapOn); if (lastPt) aim(lastPt); });
   bRot.addEventListener('click', () => turn(turnBy(1)));
   bFine.addEventListener('click', () => turn(turnBy(1, { ctrl: true })));
-  bUndo.addEventListener('click', () => { const m = ctx.S().surface.manual; if (m && m.length) { m.pop(); save(); } });
+  bUndo.addEventListener('click', () => { const m = ctx.S().surface.manual; if (m && m.length) { hist.remove(m, [m.length - 1]); save(); } });
+  const stepHist = redo => { const m = ctx.S().surface.manual; if (m && isManual() && (redo ? hist.redo(m) : hist.undo(m))) { save(); if (lastPt && on) aim(lastPt); } };
+  bHU.addEventListener('click', () => stepHist(false));
+  bHR.addEventListener('click', () => stepHist(true));
+  $('qd-off-go').addEventListener('click', () => {   // the visitor chose to drop the bricks that are wholly off the floor (one undo step)
+    const sf = ctx.S().surface;
+    if (hist.remove(sf.manual, offFloorIndices(sf.manual, typeMap(), sf))) { save(); ctx.toast('Removed. Undo brings them back.'); }
+  });
 
   canvas.addEventListener('pointermove', e => { if (!on) return; if (e.buttons) hideGhost(); else aim(e); });
   canvas.addEventListener('pointerleave', () => { if (on) hideGhost(); });
@@ -751,7 +760,7 @@ function initPlaceMode(ctx) {
     if (!g.ok) return ctx.toast('That spot is taken by another brick.');
     sf.manual = sf.manual || [];
     if (sf.manual.length >= 3000) return ctx.toast('That is plenty of hand-placed bricks.');
-    sf.manual.push({ type: ctx.typeOf().id, x: r2(g.pose.x), y: r2(g.pose.y), rot: r2(g.pose.rot) });
+    hist.add(sf.manual, { type: ctx.typeOf().id, x: r2(g.pose.x), y: r2(g.pose.y), rot: r2(g.pose.rot) });
     save(); aim(e);
   });
   canvas.addEventListener('contextmenu', e => {
@@ -761,7 +770,7 @@ function initPlaceMode(ctx) {
     const sf = ctx.S().surface, c = where(e);
     if (moved || !c || !sf.manual) return;
     const i = pick(sf.manual, typeMap(), c);
-    if (i >= 0) { sf.manual.splice(i, 1); save(); aim(e); }
+    if (i >= 0) { hist.remove(sf.manual, [i]); save(); aim(e); }
   });
   stage.addEventListener('wheel', e => {                  // wheel turns 15 degrees, Ctrl + wheel 1 degree (so zoom is on the buttons and the right mouse drag)
     if (!on || e.altKey || e.target !== canvas) return;   // Alt + wheel still zooms
@@ -770,7 +779,13 @@ function initPlaceMode(ctx) {
     if (d) turn(turnBy(d, { ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey && !!e.deltaY }));
   }, { capture: true, passive: false });
   document.addEventListener('keydown', e => {
-    if (!on || e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement && document.activeElement.tagName) || document.querySelector('dialog[open]')) return;
+    if (e.altKey || document.querySelector('dialog[open]')) return;
+    const ae = document.activeElement, tag = ae ? ae.tagName : '', k = e.key.toLowerCase();
+    if ((e.ctrlKey || e.metaKey) && (k === 'z' || k === 'y') && isManual()) {   // Ctrl+Z undo, Ctrl+Shift+Z / Ctrl+Y redo; text fields keep their own undo
+      if (/^(INPUT|TEXTAREA)$/.test(tag) || (ae && ae.isContentEditable)) return;
+      e.preventDefault(); stepHist(k === 'y' || e.shiftKey); return;
+    }
+    if (!on || /^(INPUT|SELECT|TEXTAREA)$/.test(tag)) return;
     if (e.key === 'r' || e.key === 'R') { e.preventDefault(); turn(turnBy(1, { ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey })); }   // Ctrl+R: 1 degree, not a page reload
     else if (e.key === 'Escape') setOn(false);
   });
@@ -778,6 +793,12 @@ function initPlaceMode(ctx) {
   return { // called from recompute(): redraw the hand-placed bricks (only in manual mode), and leave place mode if the mode was changed elsewhere
     build() {
       ctx.clear(group);
+      const sf = ctx.S().surface;
+      if (!isManual() || histArr !== sf.manual) { hist.clear(); histArr = isManual() ? sf.manual : null; }   // another surface or fill mode: no history
+      bHU.disabled = !hist.canUndo; bHR.disabled = !hist.canRedo;
+      const off = isManual() && !ctx.isInvalid() ? offFloorIndices(sf.manual, typeMap(), sf) : [];   // bricks wholly off the floor: say so, never delete silently
+      $('qd-off').hidden = !off.length;
+      $('qd-off-text').textContent = off.length ? `${off.length} hand-placed brick${off.length === 1 ? ' is' : 's are'} off the floor.` : '';
       if (on && !isManual()) setOn(false);
       if (!isManual()) return ctx.markDirty();
       const ty = typeMap();
@@ -793,7 +814,7 @@ function initPlaceMode(ctx) {
   };
 }
 const place = initPlaceMode({ THREE, scene, stage, canvas, camera, controls, $, S: () => S, typeOf, save, recompute, toast, extrude, clear,
-  isEdit: () => editOn, leaveZone: () => { if (editZone != null) setEdit(null); }, markDirty: () => { dirty = true; } });
+  isEdit: () => editOn, isInvalid: () => invalid, leaveZone: () => { if (editZone != null) setEdit(null); }, markDirty: () => { dirty = true; } });
 /* ===== END manual brick place mode ===== */
 
 everythingChanged(); resize(); frame();

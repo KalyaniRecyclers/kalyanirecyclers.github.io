@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { PRESET_TYPES, rect, area } from './geom.js';
 import { estimate, DEFAULT_BASELINE } from './estimate.js';
-import { brickRing, overlap, sharedEdges, nonCollinear, judge, chooseGhost, snapCandidates, manualResult, pick, turnBy, norm360, offFloor } from './place.js';
+import { brickRing, overlap, sharedEdges, nonCollinear, judge, chooseGhost, snapCandidates, manualResult, pick, turnBy, norm360, offFloor, offFloorIndices, makeHistory, HISTORY_CAP } from './place.js';
 
 const T = Object.fromEntries(PRESET_TYPES.map(t => [t.id, t]));
 const near = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, `${msg || ''} got ${a}, want ${b} +/- ${tol}`);
@@ -108,4 +108,58 @@ assert.equal(norm360(-1), 359); assert.equal(norm360(361), 1);
 assert.equal(pick([P('paver', 100, 50), P('square', 120, 60)], T, [110, 55]), 1);
 assert.equal(pick([P('paver', 100, 50)], T, [900, 900]), -1);
 assert.ok(snapCandidates(T.paver, [520, 410], 0, [brickRing(T.paver, one[0])], floor).length > 0);
+
+// 10. undo / redo of hand-placed bricks: one step per place or delete, redo after undo, a new action drops the redo steps
+{
+  const h = makeHistory(), list = [];
+  assert.ok(!h.canUndo && !h.canRedo && h.undo(list) === null && h.redo(list) === null);
+  const a = P('paver', 1, 1), b = P('paver', 2, 2), c = P('square', 3, 3);
+  h.add(list, a); h.add(list, b); h.add(list, c);
+  assert.deepEqual(list, [a, b, c]);
+  assert.equal(h.remove(list, [1]), 1);                                       // delete the middle one
+  assert.deepEqual(list, [a, c]);
+  assert.equal(h.undo(list), 'del'); assert.deepEqual(list, [a, b, c], 'undo of a delete puts the brick back in its place');
+  assert.equal(h.redo(list), 'del'); assert.deepEqual(list, [a, c]);
+  h.undo(list); assert.equal(h.undo(list), 'add'); assert.deepEqual(list, [a, b]);
+  assert.ok(h.canRedo); h.redo(list); assert.deepEqual(list, [a, b, c]);
+  h.undo(list); h.add(list, P('hex', 9, 9)); assert.ok(!h.canRedo && h.redo(list) === null, 'a new action drops the redo steps');
+  // several bricks removed at once (the "Remove them" button) come back together, in order
+  const big = [P('paver', 0, 0), P('paver', 1, 0), P('paver', 2, 0), P('paver', 3, 0), P('paver', 4, 0)], keep = big.slice(), h2 = makeHistory();
+  assert.equal(h2.remove(big, [3, 1, 1, 99, -1]), 2); assert.deepEqual(big, [keep[0], keep[2], keep[4]]);
+  h2.undo(big); assert.deepEqual(big, keep); h2.redo(big); assert.equal(big.length, 3);
+  assert.equal(h2.remove(big, []), 0); assert.equal(h2.steps, 1);
+  // cap: only the last HISTORY_CAP steps can be undone, and the list is not corrupted
+  const h3 = makeHistory(), l3 = [];
+  for (let n = 0; n < HISTORY_CAP + 30; n++) h3.add(l3, P('paver', n, 0));
+  assert.equal(h3.steps, HISTORY_CAP); let n = 0; while (h3.undo(l3)) n++;
+  assert.equal(n, HISTORY_CAP); assert.equal(l3.length, 30); h3.clear(); assert.ok(!h3.canUndo && !h3.canRedo);
+  assert.equal(HISTORY_CAP, 100);
+  // random walk: whatever we do, undoing everything gives back the start and redoing everything gives back the end
+  const h4 = makeHistory(1000), l4 = [P('hex', 0, 0), P('hex', 1, 1)], start = l4.slice();
+  for (let n = 0; n < 60; n++) { if (rnd() < .6 || !l4.length) h4.add(l4, P('paver', n, n)); else h4.remove(l4, [Math.floor(rnd() * l4.length), Math.floor(rnd() * l4.length)]); }
+  const end = l4.slice(); while (h4.undo(l4)); assert.deepEqual(l4, start); while (h4.redo(l4)); assert.deepEqual(l4, end);
+}
+
+// 11. hand-placed bricks left off the floor: counted, never deleted silently
+{
+  const mk = (x, y) => P('paver', x, y), types = T;
+  const man = [mk(500, 500), mk(-500, 500), mk(2300, 500), mk(1990, 1000), mk(10, 10), mk(1000, 1000), mk(5000, 5000)];
+  // (500,500) on the floor; (-500,500), (2300,500) and (5000,5000) wholly off; (1990,1000) and (10,10) hang over the edge but touch it
+  assert.deepEqual(offFloorIndices(man, types, floor), [1, 2, 6]);
+  assert.deepEqual(offFloorIndices([], types, floor), []);
+  assert.deepEqual(offFloorIndices([P('gone', 0, 0)], types, floor), [], 'unknown types are ignored');
+  const smaller = { outline: rect(0, 0, 1200, 2000), holes: [] };                // the floor outline shrinks: a brick that was fine is now off
+  assert.deepEqual(offFloorIndices([mk(1500, 500), mk(500, 500)], types, floor), []);
+  assert.deepEqual(offFloorIndices([mk(1500, 500), mk(500, 500)], types, smaller), [0]);
+  const holed = { outline: floor.outline, holes: [rect(900, 900, 400, 400)] };       // a brick standing wholly in a hole is off the floor too
+  assert.deepEqual(offFloorIndices([mk(1100, 1100), mk(1100, 920)], types, holed), [0]);
+  // after "Remove them" the count is 0 and an undo brings every one back
+  const h = makeHistory(), l = man.slice();
+  assert.equal(h.remove(l, offFloorIndices(l, types, floor)), 3); assert.equal(offFloorIndices(l, types, floor).length, 0);
+  h.undo(l); assert.deepEqual(offFloorIndices(l, types, floor), [1, 2, 6]);
+  // fast enough to run on every redraw with 3000 bricks down
+  const lots = Array.from({ length: 3000 }, (_, k) => mk((k % 60) * 33, Math.floor(k / 60) * 40)), t1 = performance.now();
+  offFloorIndices(lots, types, floor); assert.ok(performance.now() - t1 < 150, 'off-floor count under 150 ms for 3000 bricks');
+}
+
 console.log('place tests ok');

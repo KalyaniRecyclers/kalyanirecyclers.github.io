@@ -63,6 +63,8 @@
 .qd-zone input:not([type=color]){width:4.2em}
 .qd-zone .qd-row{margin:0}
 .qd-mixline{font-size:.88rem;color:var(--green-900);margin:0 0 var(--s1);overflow-wrap:anywhere}
+/* off-floor note under the estimate (manual mode) */
+.qd-off{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:var(--s1) 0}
 @media(max-width:959px){
   .qd-main{grid-template-columns:1fr}
   .qd-stage{position:relative;top:0;height:64vh}

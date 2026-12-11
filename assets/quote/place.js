@@ -62,7 +62,50 @@ export function nonCollinear(edges, tol = TOUCH_MM * 4) {
 
 /** true if the ring does not touch the floor at all (a gentle note only: such a brick is still allowed) */
 export function offFloor(ring, floor) {
-  try { return pc.intersection([floor.outline], [ring]).reduce((s, p) => s + polyArea(p[0], p.slice(1)), 0) <= Math.max(OVERLAP_MM2, 0.002 * area(ring)); } catch { return false; }
+  try { return pc.intersection([floor.outline, ...(floor.holes || [])], [ring]).reduce((s, p) => s + polyArea(p[0], p.slice(1)), 0) <= Math.max(OVERLAP_MM2, 0.002 * area(ring)); } catch { return false; }
+}
+
+/**
+ * Indices of hand-placed bricks that lie wholly off the floor (outside the outline, or inside a hole). Cheap tests first: a brick
+ * whose centre stands on the floor is never "off", and one whose box misses the floor's box always is.
+ */
+export function offFloorIndices(manual, types, floor) {
+  const fb = bbox(floor.outline), out = [];
+  (manual || []).forEach((m, i) => {
+    if (!types[m.type]) return;
+    const ring = brickRing(types[m.type], m), c = [m.x, m.y], b = bbox(ring);
+    if (b.x1 < fb.x0 || b.x0 > fb.x1 || b.y1 < fb.y0 || b.y0 > fb.y1) return out.push(i);
+    if (inRing(c, floor.outline) && !(floor.holes || []).some(h => inRing(c, h))) return;
+    if (offFloor(ring, floor)) out.push(i);
+  });
+  return out;
+}
+
+export const HISTORY_CAP = 100;
+/**
+ * Undo / redo for hand-placed bricks. Session only (the page never saves it). Every change goes through add() or remove() so it is
+ * recorded as one step: remove() takes a list of indices (one step, e.g. "Remove them" or a right-click). Cap: `cap` steps.
+ * undo(list) / redo(list) change `list` in place and return the step they applied ('add' | 'del'), or null when there is nothing to do.
+ */
+export function makeHistory(cap = HISTORY_CAP) {
+  let past = [], future = [];
+  const put = (list, items) => { for (const [i, m] of items) list.splice(i, 0, m); };                      // ascending indices
+  const take = (list, items) => { for (let k = items.length - 1; k >= 0; k--) list.splice(items[k][0], 1); };
+  const rec = op => { past.push(op); if (past.length > cap) past.shift(); future = []; };
+  return {
+    add(list, m) { list.push(m); rec({ kind: 'add', items: [[list.length - 1, m]] }); },
+    remove(list, idx) {
+      const items = [...new Set(idx)].filter(i => i >= 0 && i < list.length).sort((a, b) => a - b).map(i => [i, list[i]]);
+      if (!items.length) return 0;
+      take(list, items); rec({ kind: 'del', items }); return items.length;
+    },
+    undo(list) { const op = past.pop(); if (!op) return null; (op.kind === 'add' ? take : put)(list, op.items); future.push(op); return op.kind; },
+    redo(list) { const op = future.pop(); if (!op) return null; (op.kind === 'add' ? put : take)(list, op.items); past.push(op); return op.kind; },
+    clear() { past = []; future = []; },
+    get canUndo() { return past.length > 0; },
+    get canRedo() { return future.length > 0; },
+    get steps() { return past.length; },
+  };
 }
 
 /**
