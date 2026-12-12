@@ -46,10 +46,11 @@ export function buildModel(resp) {
   if (!q || typeof q !== 'object' || Array.isArray(q)) return { ok: false, error: 'server' };
   // kind and area are optional on a line; the kind may also come from the design the server returns alongside
   const dKind = {}; for (const d of [...arr(resp.design?.surfaces), ...arr([resp.design?.surface])]) if (d.id != null) dKind[d.id] = d.kind;
-  const surfaces = arr(q.lines).map(s => { const k = s.kind ?? dKind[s.surfaceId]; return { id: str(s.surfaceId, 60), name: str(s.name, 120) || 'Surface', kind: KINDS[k] ? k : 'surface', areaM2: num(s.areaM2), bricks: Math.round(num(s.bricks)), total: num(s.amount) }; });
+  // a roof is metal sheet, priced per m2 (unit 'm2'): no bricks, it shows its area and the sheet rate instead
+  const surfaces = arr(q.lines).map(s => { const metal = s.unit === 'm2', k = metal ? 'roof' : s.kind ?? dKind[s.surfaceId]; return { id: str(s.surfaceId, 60), name: str(s.name, 120) || 'Surface', kind: KINDS[k] ? k : 'surface', metal, rate: metal ? num(s.rate) : 0, areaM2: num(s.areaM2), bricks: metal ? 0 : Math.round(num(s.bricks)), total: num(s.amount) }; });
   const bricks = arr(q.bricks).map(b => ({ id: str(b.typeId, 60), name: str(b.name, 120) || 'Brick', qty: Math.round(num(b.count)), unitPrice: num(b.unit), amount: num(b.amount) }));
   const moulds = arr(q.moulds).map(m => ({ id: str(m.typeId, 60), name: str(m.name, 120) || 'New shape', cost: num(m.cost) }));
-  const extras = arr(q.extras).map(l => ({ label: str(l.label, 120) || 'Extra', amount: num(l.amount) }));
+  const extras = arr(q.extras).map(l => ({ label: str(l.label, 120) || 'Extra', amount: num(l.amount), toBeQuoted: !(num(l.amount) > 0) }));   // a box the customer drew that is not priced yet
   const subtotal = num(q.subtotal), discount = num(q.discount), gst = num(q.gst);
   const derived = Math.max(0, subtotal - discount + gst);
   const total = 'total' in q && num(q.total) > 0 ? num(q.total) : derived;
@@ -74,12 +75,12 @@ export function renderBreakdown(m) {
     const area = m.surfaces.some(s => s.areaM2 > 0);   // the server sends no area; the column appears only when it is known
     const cols = row2 => area ? row2 : row2.filter((_, i) => i !== 1);
     h.push('<h3>By wall, floor and roof</h3>' + table('qv-surfaces', cols(['Part', 'Area', 'Bricks', 'Cost']),
-      m.surfaces.map(s => row(cols([`${KINDS[s.kind] ? `<span class="qv-kind qv-kind-${s.kind}">${esc(KINDS[s.kind])}</span> ` : ''}${esc(s.name)}`, s.areaM2 ? esc(s.areaM2.toFixed(1)) + ' m²' : '', esc(s.bricks.toLocaleString('en-IN')), `<strong>${rs(s.total)}</strong>`])))));
+      m.surfaces.map(s => row(cols([`${KINDS[s.kind] ? `<span class="qv-kind qv-kind-${s.kind}">${esc(KINDS[s.kind])}</span> ` : ''}${esc(s.name)}`, s.areaM2 ? esc(s.areaM2.toFixed(1)) + ' m²' : '', s.metal ? 'Metal sheet' + (s.rate ? `, ${rs(s.rate)} per m²` : '') : esc(s.bricks.toLocaleString('en-IN')), `<strong>${rs(s.total)}</strong>`])))));
   }
   if (m.bricks.length) h.push('<h3>Price per brick</h3>' + table('qv-bricks', ['Brick', 'Quantity', 'Each', 'Amount'],
     m.bricks.map(b => row([esc(b.name), esc(b.qty.toLocaleString('en-IN')), rs(b.unitPrice), rs(b.amount)]))));
   if (m.moulds.length) h.push('<h3>Mould costs (one time, for your own brick shapes)</h3>' + table('qv-moulds', ['Shape', 'Mould'], m.moulds.map(x => row([esc(x.name), rs(x.cost)]))));
-  if (m.extras.length) h.push('<h3>Other charges</h3>' + table('qv-extras', ['Item', 'Amount'], m.extras.map(x => row([esc(x.label), rs(x.amount)]))));
+  if (m.extras.length) h.push('<h3>Other charges</h3>' + table('qv-extras', ['Item', 'Amount'], m.extras.map(x => row([esc(x.label), x.toBeQuoted ? '<em class="qv-tbq">To be quoted</em>' : rs(x.amount)]))));
   const t = [row(['Subtotal', rs(m.subtotal)])];
   if (m.discount > 0) t.push(row([`Bulk discount${m.discountPct ? ` (${esc(+m.discountPct.toFixed(2))}%)` : ''}`, '−' + rs(m.discount)]));
   if (m.gst > 0) t.push(row([`GST${m.gstPct ? ` (${esc(+m.gstPct.toFixed(2))}%)` : ''}`, rs(m.gst)]));

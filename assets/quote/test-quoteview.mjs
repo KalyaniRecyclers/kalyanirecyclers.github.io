@@ -105,6 +105,30 @@ assert.ok(!/Mould/i.test(none), 'no empty mould table');
 assert.ok(!/Discount/i.test(renderBreakdown(buildModel({ ok: true, quote: { subtotal: 100, total: 118, gst: 18 } }))), 'no discount row when zero');
 assert.equal(rs(1234567.4), '₹12,34,567', 'Indian grouping'); assert.equal(rs(NaN), '₹0'); assert.equal(rs('x'), '₹0');
 
+// 7b. roofs are metal sheet (priced per m2, no bricks) and unpriced "furniture or other" boxes read "To be quoted"
+{
+  const g = good();
+  g.quote.lines = [{ surfaceId: 'floor', name: 'Hall floor', bricks: 600, amount: 15000, areaM2: 20 },
+    { surfaceId: 'roof:r1', name: 'Hall <b>roof</b>', bricks: 0, amount: 10400, areaM2: 20, unit: 'm2', rate: 520 }];
+  g.quote.bricks = []; g.quote.moulds = [];
+  g.quote.extras = [{ label: 'Sofa set', amount: 0 }, { label: 'Water tank', amount: 5000 }, { label: 'Wardrobe' }];
+  g.quote.subtotal = 30400; g.quote.discount = 0; g.quote.discountPct = 0; g.quote.gst = 5472; g.quote.total = 35872;
+  const mm = buildModel(g);
+  assert.deepEqual(mm.surfaces.map(x => [x.kind, x.metal, x.bricks, x.areaM2, x.rate]), [['surface', false, 600, 20, 0], ['roof', true, 0, 20, 520]]);
+  assert.deepEqual(mm.extras.map(x => x.toBeQuoted), [true, false, true]);
+  const o = renderBreakdown(mm);
+  assert.ok(o.includes('Metal sheet, ₹520 per m²') && o.includes('20.0 m²') && o.includes('₹10,400'), 'roof line shows sheet, rate, area and amount');
+  assert.ok(!o.includes('<b>roof</b>') && o.includes('Hall &lt;b&gt;roof&lt;/b&gt;'), 'roof name escaped');
+  assert.ok(!/<td class="num">0<\/td>/.test(o), 'no "0 bricks" for a roof');
+  assert.equal((o.match(/To be quoted/g) || []).length, 2, 'two unpriced boxes');
+  assert.ok(o.includes('Sofa set') && o.includes('Water tank') && o.includes('₹5,000'));
+  assert.equal(mm.surfaces.reduce((a, x) => a + x.total, 0) + 5000, 30400, 'lines + priced extras = subtotal');
+  // an old quote without unit/rate keeps the brick column; a bad unit is not trusted as metal
+  assert.equal(buildModel({ ok: true, quote: { lines: [{ name: 'R', unit: 'kg', bricks: 5, amount: 1 }] } }).surfaces[0].metal, false);
+  assert.ok(!/Metal sheet/.test(renderBreakdown(buildModel(good()))));
+  assert.ok(/Metal sheet/.test(renderBreakdown(buildModel({ ok: true, quote: { lines: [{ name: 'R', unit: 'm2', areaM2: 5, amount: 100 }] } }))) && !/per m²/.test(renderBreakdown(buildModel({ ok: true, quote: { lines: [{ name: 'R', unit: 'm2', areaM2: 5, amount: 100 }] } }))), 'no rate given: no rate shown');
+}
+
 // 8. meeting request body
 const link = { r: 'R-1', t: 'tok' };
 let b = buildMeeting({ message: '  Please call me  ', preferred: 'Tue after 4', phone: '+91 98765 43210' }, link, 12000);
