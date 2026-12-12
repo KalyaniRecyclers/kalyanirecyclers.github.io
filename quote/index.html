@@ -49,7 +49,7 @@
 <p class="lead">Draw the shape, pick the bricks and see your design in 3D. Happy with it? Send it to us and a person will work out the exact price.</p>    </div>
   </div>
 </section>
-<link rel="stylesheet" href="/assets/quote/quote.css?v=a1254847">
+<link rel="stylesheet" href="/assets/quote/quote.css?v=4684b957">
 <section class="qd" id="qd" aria-label="Floor, wall and building designer">
   <noscript><p class="qd-card">The designer needs JavaScript. Please call us instead: <a href="tel:+919819225823">+91 98192 25823</a>, <a href="tel:+919845065810">+91 98450 65810</a>.</p></noscript>
   <div class="qd-bar" role="toolbar" aria-label="Designer tools">
@@ -73,7 +73,7 @@
     <div class="qd-side">
       <div class="qd-card" id="qd-p-building" hidden>
         <h2>Rooms and walls</h2>
-        <p class="qd-note">Add rooms and shape each one with its dots. A wall between two rooms is built once. Pick a floor, wall or roof to edit its bricks, doors and windows.</p>
+        <p class="qd-note">Add rooms and shape each one with its dots. A wall between two rooms is built once. Pick a floor or wall to edit its bricks, doors and windows. Roofs are metal sheet, not bricks.</p>
         <div id="qd-rooms"></div>
         <button type="button" class="qd-chip" id="qd-room-add">Add a room</button>
         <div class="qd-row">
@@ -185,8 +185,22 @@
           </div>
         </div>
       </div>
+      <div class="qd-card" id="qd-p-roof" hidden>
+        <h2>Metal sheet roof</h2>
+        <p class="qd-note">Roofs are made of metal sheet, not bricks, so there are no brick tools for a roof. The roof covers its room: change the shape of the room and the roof follows. The summary lists its area.</p>
+      </div>
+      <div class="qd-card" id="qd-p-extras" hidden>
+        <h2>Add furniture or other</h2>
+        <p class="qd-note">Mark things that must fit in the building, such as a kitchen counter or a water tank. Press Draw a box, then drag a rectangle on the blueprint, or press Add a box. They are shown in 3D and listed for us. They do not change the brick count: the floor under them is still laid.</p>
+        <div class="qd-row">
+          <button type="button" class="qd-chip" id="qd-xdraw" aria-pressed="false">Draw a box on the blueprint</button>
+          <button type="button" class="qd-chip" id="qd-xadd">Add a box</button>
+        </div>
+        <p class="qd-note" id="qd-xcount"></p>
+        <div id="qd-xlist"></div>
+      </div>
       <div class="qd-card" id="qd-p-est">
-        <h2>3. Your design</h2>
+        <h2 id="qd-est-h">3. Your design</h2>
         <div id="qd-est" aria-live="polite"></div>
         <div class="qd-warn qd-off" id="qd-off" role="status" hidden><span id="qd-off-text"></span> <button type="button" class="qd-chip" id="qd-off-go">Remove them</button></div>
         <p class="qd-disclaimer">There is no price on this page. Send us your design and a person from Kalyani Recyclers will work out the exact price for you.</p>
@@ -304,17 +318,17 @@
   "/assets/quote/units.js":"/assets/quote/units.js?v=81e43071",
   "/assets/quote/estimate.js":"/assets/quote/estimate.js?v=ba543461",
   "/assets/quote/tiler.js":"/assets/quote/tiler.js?v=09f213e1",
-  "/assets/quote/mix.js":"/assets/quote/mix.js?v=d4b97c25",
+  "/assets/quote/mix.js":"/assets/quote/mix.js?v=a3087a32",
   "/assets/quote/place.js":"/assets/quote/place.js?v=a6dc0268",
-  "/assets/quote/building.js":"/assets/quote/building.js?v=1d675808",
+  "/assets/quote/building.js":"/assets/quote/building.js?v=0b5d4e74",
   "/assets/quote/catalogue.js":"/assets/quote/catalogue.js?v=10c8b531",
-  "/assets/quote/quoteview.js":"/assets/quote/quoteview.js?v=199a8ed5",
+  "/assets/quote/quoteview.js":"/assets/quote/quoteview.js?v=a2bc749c",
   "/assets/quote/quotepage.js":"/assets/quote/quotepage.js?v=8bc00778",
-  "/assets/quote/requestform.js":"/assets/quote/requestform.js?v=f8f40618",
+  "/assets/quote/requestform.js":"/assets/quote/requestform.js?v=d1d58741",
   "/assets/quote/requestdialog.js":"/assets/quote/requestdialog.js?v=3ef8aaf7",
-  "/assets/quote/design.js":"/assets/quote/design.js?v=74246442"
+  "/assets/quote/design.js":"/assets/quote/design.js?v=d158aef7"
 }}</script>
-<script type="module" src="/assets/quote/designer.js?v=96a4f7ff"></script></div>
+<script type="module" src="/assets/quote/designer.js?v=69abf54e"></script></div>
 </main>
 
 <footer class="site-footer">
