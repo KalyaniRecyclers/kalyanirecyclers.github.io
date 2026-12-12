@@ -8,7 +8,7 @@
   },
   "domain": "kalyanirecyclers.in",
   "indexable": false,
-  "quote_button": false,
+  "quote_button": true,
   "contact": {
     "phones": [
       {
@@ -1071,7 +1071,6 @@
     },
     "quote": {
       "path": "/quote/",
-      "noindex": true,
       "title": "Get a Quote | Kalyani Recyclers",
       "description": "Design your own floor, wall or building in 3D with recycled plastic bricks, then send it to us for a quote.",
       "sections": [
