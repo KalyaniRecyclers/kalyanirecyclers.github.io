@@ -132,7 +132,7 @@ export function buildSurfaces(design, opts = {}) {
   b.rooms.forEach((r, i) => {
     const id = roomId(r, i), out = r.outline.map(p => [...p]), nm = r.name || 'Room ' + (i + 1);
     floors.push(make('floor:' + id, 'floor', nm + ' floor', { outline: out, place: () => flatPlace(0), room: id }));
-    roofs.push(make('roof:' + id, 'roof', nm + ' roof', { outline: out.map(p => [...p]), place: th => flatPlace(H + th), room: id }));
+    roofs.push(make('roof:' + id, 'roof', nm + ' roof', { outline: out.map(p => [...p]), place: th => flatPlace(H + th), room: id, material: 'metal' }));   // metal sheet, no bricks
   });
   const dw = deriveWalls(b);
   for (const w of dw) { const s = byId.get('wall:' + w.key); if (s && !used.has(s)) { used.add(s); w.prev = s; } }   // exact matches first

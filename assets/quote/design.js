@@ -4,6 +4,7 @@
 import { PRESET_TYPES, selfIntersects } from './geom.js';
 import { MOTIFS } from './mix.js';
 import { migrate, roomId } from './building.js';
+import { cleanExtras } from './extras.js';
 
 export const MAX_SURFACES = 400;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -41,6 +42,7 @@ export function normFill(d) {
     if (!(f.motifN >= 2)) f.motifN = 4;
     if (!(f.ringN >= 1 && f.ringN <= 20)) f.ringN = 1; f.ringN = Math.round(f.ringN);   // border width (pattern 'ring'), in bricks
     f.zones = (Array.isArray(f.zones) ? f.zones : []).filter(z => z && okRing(z.outline) && z.fill && has((z.fill.types || [])[0]));
+    if (sf.kind === 'roof') sf.material = 'metal';   // a roof is metal sheet, never bricks; any old fill/manual data stays in the file but is not used
     sf.manual = (Array.isArray(sf.manual) ? sf.manual : []).filter(m => m && has(m.type) && [m.x, m.y, m.rot].every(Number.isFinite));   // hand-placed bricks (manual mode)
   }
   return d;
@@ -65,6 +67,7 @@ export function normalizeDesign(raw) {
       seen.add(id); s.id = id; s.kind = s.kind || 'floor'; s.name = String(s.name || s.kind).slice(0, 40);
     });
     wrap(d); normFill(d);
+    d.extras = cleanExtras(d.extras, d.building.rooms);   // furniture / other boxes: kept in every mode (so a switch to floor mode and back loses nothing), shown and sent in building mode only
     if (!d.surfaces.length) {   // a building saved without its derived parts: the page derives them from the rooms, if the rooms allow it
       if (d.mode !== 'building' || !d.building.rooms.length || d.building.rooms.some(r => selfIntersects(r.outline))) return null;
     }

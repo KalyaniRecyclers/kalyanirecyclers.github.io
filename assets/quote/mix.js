@@ -125,7 +125,8 @@ export function fillMix(surface, types, fill) {
   const byId = Array.isArray(types) ? Object.fromEntries(types.map(t => [t.id, t])) : types;
   const first = byId[(fill.types || [])[0]] || Object.values(byId)[0];
   const out = { layers: [], counts: {}, total: { full: 0, cut: 0 }, tooMany: false, note: '' };
-  const add = (type, res) => {
+  if (surface && surface.kind === 'roof') return out;   // roofs are metal sheet, never bricks (whatever an old draft's fill says)
+  const add =(type, res) => {
     if (res.tooMany) out.tooMany = true;
     if (!res.counts.full && !res.counts.cut) return;
     out.layers.push({ type, res });

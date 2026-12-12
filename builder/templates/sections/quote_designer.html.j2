@@ -31,7 +31,7 @@
     <div class="qd-side">
       <div class="qd-card" id="qd-p-building" hidden>
         <h2>Rooms and walls</h2>
-        <p class="qd-note">Add rooms and shape each one with its dots. A wall between two rooms is built once. Pick a floor, wall or roof to edit its bricks, doors and windows.</p>
+        <p class="qd-note">Add rooms and shape each one with its dots. A wall between two rooms is built once. Pick a floor or wall to edit its bricks, doors and windows. Roofs are metal sheet, not bricks.</p>
         <div id="qd-rooms"></div>
         <button type="button" class="qd-chip" id="qd-room-add">Add a room</button>
         <div class="qd-row">
@@ -143,8 +143,22 @@
           </div>
         </div>
       </div>
+      <div class="qd-card" id="qd-p-roof" hidden>
+        <h2>Metal sheet roof</h2>
+        <p class="qd-note">Roofs are made of metal sheet, not bricks, so there are no brick tools for a roof. The roof covers its room: change the shape of the room and the roof follows. The summary lists its area.</p>
+      </div>
+      <div class="qd-card" id="qd-p-extras" hidden>
+        <h2>Add furniture or other</h2>
+        <p class="qd-note">Mark things that must fit in the building, such as a kitchen counter or a water tank. Press Draw a box, then drag a rectangle on the blueprint, or press Add a box. They are shown in 3D and listed for us. They do not change the brick count: the floor under them is still laid.</p>
+        <div class="qd-row">
+          <button type="button" class="qd-chip" id="qd-xdraw" aria-pressed="false">Draw a box on the blueprint</button>
+          <button type="button" class="qd-chip" id="qd-xadd">Add a box</button>
+        </div>
+        <p class="qd-note" id="qd-xcount"></p>
+        <div id="qd-xlist"></div>
+      </div>
       <div class="qd-card" id="qd-p-est">
-        <h2>3. Your design</h2>
+        <h2 id="qd-est-h">3. Your design</h2>
         <div id="qd-est" aria-live="polite"></div>
         <div class="qd-warn qd-off" id="qd-off" role="status" hidden><span id="qd-off-text"></span> <button type="button" class="qd-chip" id="qd-off-go">Remove them</button></div>
         <p class="qd-disclaimer">There is no price on this page. Send us your design and a person from Kalyani Recyclers will work out the exact price for you.</p>

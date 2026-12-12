@@ -8,6 +8,7 @@ import { manualResult, brickRing, chooseGhost, pick, turnBy, norm360, offFloorIn
 import { addRoom, roomId, deriveWalls, buildSurfaces, openingRing, fitHoles, explodeOffsets, standingPlace, wallOutline, OPENINGS } from './building.js';
 import { solve, repair, MAX_VERTS } from './tiler.js';
 import { okRing, newFill, freshFill, wrap, normalizeDesign } from './design.js';
+import { cleanExtra, newExtra, extraRing, MAX_EXTRAS, MAX_LABEL, MAX_NOTE } from './extras.js';
 import { DEFAULT_CATALOGUE, parseCatalogue, applyCatalogue, allowedOn, fixWallFill, describeFix } from './catalogue.js';
 import { fmtLen, fmtArea, toField, unitName, parseLen } from './units.js';
 import './requestdialog.js';
@@ -37,7 +38,7 @@ let blank = EMBED;                                                 // embed: dra
 const KEY = 'quoteDraft1';
 const floorSurface = () => ({ id: 'floor', name: 'Floor', kind: 'floor', outline: presetShape('rect', 4000, 3000), holes: [], fill: newFill() });
 const wallSurface = () => ({ id: 'wall', name: 'Wall', kind: 'wall', outline: wallOutline(4800, 2400), holes: [], fill: freshFill('wall'), place: standingPlace() });
-const fresh = () => wrap({ units: 'metric', mode: 'floor', types: clone(PRESET_TYPES), surfaces: [floorSurface()], active: 'floor' });
+const fresh = () => wrap({ units: 'metric', mode: 'floor', types: clone(PRESET_TYPES), surfaces: [floorSurface()], active: 'floor', extras: [] });
 function load() {   // the draft saved in this browser (not in embed mode: see the read-only block below)
   try { return EMBED ? null : normalizeDesign(JSON.parse(localStorage.getItem(KEY))); } catch { return null; }
 }
@@ -53,6 +54,7 @@ const U = () => S.units;
 let invalid = false, result = null, editOn = true, topView = false, dirty = true, topH = 64;
 let editZone = null;   // index of the zone whose dots are being edited, or null
 let editHole = null;   // index of the opening (door, window) whose dots are being edited, or null
+let drawBox = false, boxDrag = null;   // building blueprint: a furniture / other box is being dragged out ({a, b} plan corners, mm)
 let bview = 'plan', prevView = 'plan';   // building mode: 'plan' (blueprint), 'house' (3D) or 'focus' (one surface); focus returns to prevView
 let explodeK = 0, explodeT = 0, offs = {};   // exploded view: current and target amount (0 to 1), offsets at 1 per surface id
 let gver = 0, cver = 0;   // bumped when a brick type changes in a way that changes the laying (gap, new brick) or only the look (colour, depth)
@@ -69,7 +71,8 @@ const eo = () => {
 };
 /** a wall of a building has its outline set by the rooms; only its zones and openings can be drawn */
 const derivedWall = () => isBuilding() && S.surface.kind === 'wall' && editZone == null && editHole == null;
-const canDots = () => editOn && !readonly && !derivedWall() && !(isBuilding() && bview === 'house');
+const canDots = () => editOn && !readonly && !derivedWall() && !drawBox && !(isBuilding() && bview === 'house');
+const isRoof = s => !!s && s.kind === 'roof';   // roofs are metal sheet: no brick fill, no brick counts, no brick tools
 
 /* ---------- 3D scene ---------- */
 const stage = $('qd-stage'), canvas = $('qd-canvas');
@@ -212,6 +215,69 @@ function buildPlan() {
 
 const brickMat = new THREE.MeshStandardMaterial({ roughness: .85, metalness: 0 }); brickMat.shared = true;
 const pickMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }); pickMat.shared = true;
+/* ===== BEGIN furniture / other boxes (building mode). extras.js holds the data rules (tested in Node); this is the drawing and the panel. =====
+   S.extras = [{id, kind, label, note, x, y, w, d, h}] (mm, plan coordinates). Each is a translucent box on the floor with a name label.
+   They never change brick counts: the floor under a box is still laid. In the exploded view a box moves with the floor of its room. */
+const xs = () => S.extras || (S.extras = []);
+const extrasShown = () => isBuilding() && (bview === 'plan' || bview === 'house');
+const extraGroup = new THREE.Group(); scene.add(extraGroup);
+const xBox = document.createElement('div'); xBox.className = 'qd-xlabels'; xBox.setAttribute('aria-hidden', 'true'); $('qd-labels').after(xBox);
+const extraNodes = new Map(), extraEls = [];
+const xMat = { furniture: new THREE.MeshBasicMaterial({ color: 0xe0952b, transparent: true, opacity: .38, depthWrite: false }), other: new THREE.MeshBasicMaterial({ color: 0x3c7bd9, transparent: true, opacity: .38, depthWrite: false }) };
+const xLine = { furniture: new THREE.LineBasicMaterial({ color: 0xa8630a }), other: new THREE.LineBasicMaterial({ color: 0x1f4f99 }) };
+for (const m of [...Object.values(xMat), ...Object.values(xLine)]) m.shared = true;
+const extraOff = e => { const o = (e.room && offs['floor:' + e.room]) || [0, 0, 0], k = kEff(); return [o[0] * k, o[1] * k, o[2] * k]; };
+function applyExtraFrames() {
+  extraGroup.visible = extrasShown();
+  for (const e of xs()) { const g = extraNodes.get(e.id), o = extraOff(e); if (g) g.position.set(o[0], o[1], o[2]); }
+  dirty = true;
+}
+function buildExtras() {
+  for (const g of extraNodes.values()) { extraGroup.remove(g); for (const o of g.children) o.geometry.dispose(); }
+  extraNodes.clear();
+  if (isBuilding()) for (const e of xs()) {
+    const geo = new THREE.BoxGeometry(e.w, e.h, e.d); geo.translate(e.x + e.w / 2, e.h / 2 + 1, -(e.y + e.d / 2));
+    const mesh = new THREE.Mesh(geo, look === 'holo' ? holoMat : xMat[e.kind]), edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo), look === 'holo' ? holoLine : xLine[e.kind]);
+    mesh.renderOrder = 3; const g = new THREE.Group(); g.add(mesh, edges); extraGroup.add(g); extraNodes.set(e.id, g);
+  }
+  applyExtraFrames();
+}
+function updateExtraLabels() {
+  const list = extrasShown() ? xs() : [];
+  while (extraEls.length < list.length) { const d = document.createElement('div'); d.className = 'qd-label qd-label--extra'; xBox.appendChild(d); extraEls.push(d); }
+  extraEls.forEach((d, i) => {
+    const e = list[i]; d.hidden = !e;
+    if (!e) return;
+    const o = extraOff(e), sp = proj(new THREE.Vector3(e.x + e.w / 2 + o[0], e.h + 2 + o[1], -(e.y + e.d / 2) + o[2]));
+    d.style.left = sp[0] + 'px'; d.style.top = sp[1] + 'px'; d.classList.toggle('other', e.kind === 'other');
+    if (d.textContent !== e.label) d.textContent = e.label;
+  });
+}
+let boxGhost = null;
+function drawBoxGhost() {
+  if (boxGhost) { scene.remove(boxGhost); boxGhost.geometry.dispose(); boxGhost.material.dispose(); boxGhost = null; }
+  if (boxDrag) {
+    const { a, b } = boxDrag, w = Math.abs(a[0] - b[0]), d = Math.abs(a[1] - b[1]), g = new THREE.BoxGeometry(Math.max(w, 1), 900, Math.max(d, 1));
+    g.translate(Math.min(a[0], b[0]) + w / 2, 450, -(Math.min(a[1], b[1]) + d / 2));
+    boxGhost = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xe65100, transparent: true, opacity: .3, depthWrite: false })); boxGhost.renderOrder = 8; scene.add(boxGhost);
+  }
+  dirty = true;
+}
+/* ===== END furniture / other boxes (scene part) ===== */
+
+/* corrugated metal sheet: ONE thin extruded slab per roof. The ribs are a repeating stripe texture (also used as a bump map), so there is
+   no per-rib geometry. In the stripe texture u = x / 100 mm, so a rib is 100 mm wide. */
+const METAL_MM = 30;   // drawn thickness of the sheet
+const ribTex = (() => {
+  const c = document.createElement('canvas'); c.width = 64; c.height = 4; const g = c.getContext('2d');
+  for (let x = 0; x < 64; x++) { const v = Math.round(150 + 90 * Math.cos(x / 64 * 2 * Math.PI)); g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x, 0, 1, 4); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(0.01, 1); return t;
+})();
+const metalMat = new THREE.MeshStandardMaterial({ color: 0xc9d2da, metalness: .2, roughness: .45, map: ribTex, bumpMap: ribTex, bumpScale: 3 }); metalMat.shared = true;
+function metalSheet(s, h) {
+  const t = Math.min(METAL_MM, h), m = new THREE.Mesh(extrude(s.outline, null, t), look === 'holo' ? holoMat : metalMat);
+  m.position.y = h - t; return m;
+}
 const nodes = new Map();      // surface id -> { group, sig, pick }: the bricks of every surface, each in its own placed group
 const results = new Map();    // surface id -> { sig, res, area }: fill results, recomputed only for surfaces that changed
 function fillNode(n, s, res) {
@@ -222,6 +288,7 @@ function fillNode(n, s, res) {
     const pm = new THREE.Mesh(pg, pickMat); pm.position.y = h; pm.userData.sid = s.id; n.group.add(pm); n.pick = pm;
   }
   if (look === 'holo' && okRing(s.outline)) n.group.add(holoEdges(s, h));
+  if (isRoof(s)) { if (okRing(s.outline)) n.group.add(metalSheet(s, h)); return; }   // metal sheet: one thin ribbed slab, no bricks
   if (s.fill.mode === 'manual' && (readonly || s.id !== S.active)) { // the surface being edited draws its hand-placed bricks itself (place.js)
     const ty = typeMap();
     for (const m of s.manual || []) { const t = ty[m.type]; if (t) n.group.add(new THREE.Mesh(extrude(brickRing(t, m), null, t.height), bodyMat(t.color))); }
@@ -267,6 +334,7 @@ function applyFrames() {
     if (!n) continue;
     n.group.matrix.copy(frameMatrix(s, offFor(s))); n.group.matrixWorldNeedsUpdate = true; n.group.visible = visibleIn(s);
   }
+  applyExtraFrames();
   const a = S.surface;
   activeFrame.matrix.copy(frameMatrix(a, offFor(a))); activeFrame.matrixWorldNeedsUpdate = true;
   dirty = true;
@@ -304,6 +372,7 @@ function updateLabels() {
     d.style.left = sp[0] + 'px'; d.style.top = sp[1] + 'px'; if (d.textContent !== t) d.textContent = t;
     d.classList.toggle('on', r.id === S.surface.room);
   });
+  updateExtraLabels();
 }
 const reduced = matchMedia('(prefers-reduced-motion:reduce)').matches;
 (function tick() {
@@ -377,7 +446,7 @@ function syncBrickFields() {
   renderMix(); renderWallWarn();
 }
 
-const KINDS = { floor: 'Floor', wall: 'Wall', roof: 'Roof' };
+const KINDS = { floor: 'Floor', wall: 'Wall', roof: 'Metal sheet roof' };
 function updateSummary() {
   const sf = S.surface, o = ol(), b = isBuilding(), wallMode = !b && sf.kind === 'wall', bb = bbox(o), cur = results.get(sf.id);
   const area = cur ? (cur.res && cur.res.areaMm2 != null ? cur.res.areaMm2 : cur.area) : polyArea(o, sf.holes);
@@ -386,15 +455,16 @@ function updateSummary() {
   $('qd-shape-warn').hidden = !invalid;
   const sums = { floor: 0, wall: 0, roof: 0 };
   for (const s of S.surfaces) { const c = results.get(s.id); if (c) sums[s.kind] = (sums[s.kind] || 0) + c.area; }
-  $('qd-bsum').textContent = !b ? '' : `${S.building.rooms.length} room${S.building.rooms.length === 1 ? '' : 's'}, ${S.surfaces.filter(s => s.kind === 'wall').length} walls. Floor ${fmtArea(sums.floor, U())}, walls ${fmtArea(sums.wall, U())} (openings taken off), roofs ${fmtArea(sums.roof, U())}.`;
+  $('qd-bsum').textContent = !b ? '' : `${S.building.rooms.length} room${S.building.rooms.length === 1 ? '' : 's'}, ${S.surfaces.filter(s => s.kind === 'wall').length} walls. Floor ${fmtArea(sums.floor, U())}, walls ${fmtArea(sums.wall, U())} (openings taken off), metal sheet roofs ${fmtArea(sums.roof, U())}.`;
   const box = $('qd-est'); box.className = 'qd-est';
   if (invalid) { box.innerHTML = `<p>${b ? 'A room outline crosses itself. Move a dot to see the summary.' : 'Fix the outline to see the summary.'}</p>`; return; }
-  const list = b ? S.surfaces : [sf], parts = [], perType = {}, names = {}, total = { full: 0, cut: 0 };
+  const list = b ? S.surfaces : [sf], parts = [], roofs = [], perType = {}, names = {}, total = { full: 0, cut: 0 };
   let many = false, totalArea = 0;
   for (const t of S.types) names[t.id] = t;
   for (const s of list) {
     const c = results.get(s.id);
     if (!c || !c.res) continue;
+    if (isRoof(s)) { roofs.push({ s, a: c.area }); continue; }   // metal sheet: area only, never bricks
     if (c.res.tooMany) { many = true; continue; }
     const a = c.res.areaMm2 != null ? c.res.areaMm2 : c.area;
     parts.push({ s, a, counts: c.res.counts, full: c.res.total.full, cut: c.res.total.cut }); totalArea += a;
@@ -410,9 +480,13 @@ function updateSummary() {
     <table><tbody>
       ${row(`Bricks: ${n(total.full)} whole + ${n(total.cut)} cut`, n(total.full + total.cut))}
       ${types.map(p => row(`<span class="qd-sw" style="background:${esc(names[p.id].color)}"></span>${esc(names[p.id].name)}${isStandard(names[p.id]) ? '' : ' (made to order)'}: ${n(p.full)} whole + ${n(p.cut)} cut`, n(p.used))).join('')}
+      ${roofs.length ? row('Metal sheet roof (no bricks)', fmtArea(roofs.reduce((t, r) => t + r.a, 0), U())) : ''}
     </tbody></table>
     ${b ? `<table class="qd-surfs"><caption>Each part of the building</caption><thead><tr><th scope="col">Part</th><th scope="col">Area</th><th scope="col">Bricks (whole + cut)</th></tr></thead><tbody>${
-      parts.map(p => `<tr><td><button type="button" class="qd-link" data-sid="${esc(p.s.id)}">${esc(p.s.name)}</button></td><td>${fmtArea(p.a, U())}</td><td>${n(p.full)} + ${n(p.cut)}</td></tr>`).join('')}</tbody></table>` : ''}`;
+      parts.map(p => `<tr><td><button type="button" class="qd-link" data-sid="${esc(p.s.id)}">${esc(p.s.name)}</button></td><td>${fmtArea(p.a, U())}</td><td>${n(p.full)} + ${n(p.cut)}</td></tr>`).join('')}${
+      roofs.map(r => `<tr><td><button type="button" class="qd-link" data-sid="${esc(r.s.id)}">Metal sheet roof${S.building.rooms.length > 1 ? ': ' + esc(r.s.name.replace(/ roof$/, '')) : ''}</button></td><td>${fmtArea(r.a, U())}</td><td>Metal sheet, no bricks</td></tr>`).join('')}</tbody></table>` : ''}
+    ${b && xs().length ? `<table class="qd-surfs qd-xsum"><caption>Furniture and other (the floor under them is still laid)</caption><thead><tr><th scope="col">Item</th><th scope="col">Size (across x deep x high)</th></tr></thead><tbody>${
+      xs().map(e => `<tr><td>${esc(e.label)} <span class="qd-note">(${e.kind})</span>${e.note ? `<br><span class="qd-note">${esc(e.note)}</span>` : ''}</td><td>${fmtLen(e.w, U())} x ${fmtLen(e.d, U())} x ${fmtLen(e.h, U())}</td></tr>`).join('')}</tbody></table>` : ''}`;
 }
 
 /* ---------- laying + redraw ---------- */
@@ -426,7 +500,7 @@ function resultOf(s) {
   if (!bad) {
     const surf = { ...s, holes: fitHoles(s.outline, s.holes || []) };   // an opening that sticks out of the wall is cut to the wall
     area = polyArea(surf.outline, surf.holes);
-    res = s.fill.mode === 'manual' ? manualResult(s.manual, typeMap()) : fillMix(surf, S.types, s.fill);   // Q3: manual mode = only hand-placed bricks
+    res = isRoof(s) ? fillMix(surf, S.types, s.fill) : s.fill.mode === 'manual' ? manualResult(s.manual, typeMap()) : fillMix(surf, S.types, s.fill);   // Q3: manual mode = only hand-placed bricks. A roof is metal: fillMix gives it no bricks, whatever an old draft's fill says
   }
   results.set(s.id, { sig, res, area });
   return res;
@@ -434,6 +508,7 @@ function resultOf(s) {
 /** building mode: walls, floors and roofs follow the rooms; the visitor's edits to them are kept */
 function syncDerived() {
   if (!isBuilding() || S.building.rooms.some(r => !okRing(r.outline) || selfIntersects(r.outline))) return;
+  if (!readonly) S.extras = xs().map(e => cleanExtra(e, S.building.rooms) || e);   // which room a box is in follows the rooms
   const was = S.surface || {}, depth = f => (S.types.find(t => t.id === (f.types || [])[0]) || S.types[0]).height;
   S.surfaces = buildSurfaces({ building: S.building, surfaces: S.surfaces }, { fill: freshFill, thick: depth });
   offs = explodeOffsets(S.surfaces, S.building, 1, Math.max(...S.types.map(t => t.height)));
@@ -456,7 +531,7 @@ function recompute() {
   const c = results.get(sf.id);
   result = invalid || !c ? null : c.res;
   topH = Math.max(typeOf().height, ...(result ? result.layers.map(l => l.type.height) : [0])) + 4;
-  buildFloor(); buildBricks(); updateSummary(); renderMixNote();
+  buildFloor(); buildBricks(); buildExtras(); updateSummary(); renderMixNote();
   const key = S.surfaces.map(s => s.id + s.name).join('|') + '|' + S.active;
   if (key !== surfKey) { surfKey = key; renderBuildingUI(); }
 }
@@ -469,7 +544,7 @@ function shapeChanged(structural) {
 function everythingChanged() {
   if (isBuilding() && !invalid) syncDerived();
   enforceWalls();
-  syncModeUI(); syncUnitLabels(); renderTypes(); syncBrickFields(); renderDots(); syncShapeFields(); buildLabels(); renderBuildingUI(); save(); recompute(); dirty = true;
+  syncModeUI(); syncUnitLabels(); renderTypes(); syncBrickFields(); renderDots(); syncShapeFields(); buildLabels(); renderBuildingUI(); renderExtras(); save(); recompute(); dirty = true;
 }
 
 /* ---------- dot editing on the surface being edited ---------- */
@@ -511,17 +586,33 @@ canvas.addEventListener('pointerdown', e => {
   if (readonly) return;   // the orbit controls still work
   if (e.button === 2) { down = { x: e.clientX, y: e.clientY, right: true }; return; }
   if (e.button !== 0) return;
+  if (drawBox) {   // blueprint: drag out a furniture / other box
+    const p = bview === 'plan' && planHit(e);
+    if (!p) return;
+    const q = [snap(p[0]), snap(p[1])]; boxDrag = { a: q, b: q };
+    controls.enabled = false; canvas.setPointerCapture(e.pointerId); e.preventDefault(); drawBoxGhost(); return;
+  }
   const i = canDots() && !drawWall ? pickDot(e) : -1;
   if (i >= 0) { drag = i; controls.enabled = false; canvas.setPointerCapture(e.pointerId); e.preventDefault(); return; }
   down = { x: e.clientX, y: e.clientY };
 });
 canvas.addEventListener('pointermove', e => {
+  if (boxDrag) {
+    const p = planHit(e);
+    if (p) { boxDrag.b = [snap(p[0]), snap(p[1])]; drawBoxGhost(); $('qd-hint').textContent = `${fmtLen(Math.abs(boxDrag.b[0] - boxDrag.a[0]), U())} x ${fmtLen(Math.abs(boxDrag.b[1] - boxDrag.a[1]), U())}. Let go to make the box.`; }
+    return;
+  }
   if (drag >= 0) {
     const p = ground(e);
     if (p) { eo()[drag] = p; shapeChanged(false); }
   } else if (canDots() && !drawWall) canvas.style.cursor = pickDot(e) >= 0 ? 'grab' : 'crosshair';
 });
 canvas.addEventListener('pointerup', e => {
+  if (boxDrag) {
+    const { a, b } = boxDrag; boxDrag = null; controls.enabled = true; drawBoxGhost();
+    if (Math.abs(a[0] - b[0]) < 100 || Math.abs(a[1] - b[1]) < 100) { $('qd-hint').textContent = hintFor(); return toast('That box is too small. Drag a bigger rectangle.'); }
+    return addExtra(a, b);
+  }
   if (drag >= 0) { drag = -1; controls.enabled = true; shapeChanged(true); return; }
   if (!down || down.right || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) { down = null; return; }
   down = null;
@@ -747,6 +838,7 @@ function requestSummary() {
   for (const s of (isBuilding() ? S.surfaces : [S.surface])) {
     const c = results.get(s.id);
     if (!c || !c.res || c.res.tooMany) continue;
+    if (isRoof(s)) { surfaces.push({ id: s.id, name: s.name, areaMm2: c.area, material: 'metal', counts: {} }); continue; }   // metal sheet: no bricks
     surfaces.push({ id: s.id, name: s.name, areaMm2: c.res.areaMm2 != null ? c.res.areaMm2 : c.area, counts: c.res.counts });
     for (const id in c.res.counts) { const p = perType[id] || (perType[id] = { id, used: 0, cut: 0 }); p.cut += c.res.counts[id].cut; p.used += c.res.counts[id].full + c.res.counts[id].cut; }
   }
@@ -867,12 +959,15 @@ const STEPS = [   // a step whose button is not on screen in this mode is left o
   ['#qd-place', 'Place bricks: lay every brick yourself. Click to place one, right-click a brick to remove it. R or the mouse wheel turns it 15 degrees, hold Ctrl for 1 degree. Snap lines it up with its neighbours, Free puts it exactly where you point. Green means it interlocks, red means it overlaps. Ctrl+Z undoes, Ctrl+Y redoes.'],
   ['#qd-view', 'Top view looks straight down on the floor. Press it again for the 3D view. Drag to turn the view, scroll to zoom.'],
   ['#qd-b-plan', 'Blueprint: your building seen from above. Add rooms, drag their dots, type exact lengths. Turn off Edit dots, then click a wall to open it or a room to pick its floor.'],
-  ['#qd-b-house', '3D house: your whole building. Click any wall, floor or roof to edit it with the brick tools.'],
+  ['#qd-b-house', '3D house: your whole building. Click any wall or floor to edit it with the brick tools. Roofs are metal sheet, not bricks.'],
   ['#qd-explode', 'Break the house apart: pulls the walls, floors and roofs away from each other so you can see every part.'],
   ['#qd-p-building', 'Rooms and walls: add as many rooms as you like, set the wall height and draw interior walls. A wall between two rooms is shared. Every floor, wall and roof is listed here: click one to edit it.'],
   ['#qd-p-shape', 'Pick a ready-made shape, or type exact distances between the dots.'],
   ['#qd-p-open', 'Doors and windows: add one, then type where it sits and how big it is, or draw its corners. Bricks are cut around it, so fewer are needed.'],
+  ['#qd-p-roof', 'Metal sheet roof: roofs are made of metal sheet, not bricks, so there are no brick tools here. The roof follows the shape of its room.'],
   ['#qd-p-bricks', 'Choose a brick, its colour, the gap and how the bricks are laid. You can design your own brick shape too.'],
+  ['#qd-xdraw', 'Draw a box: for furniture or anything else that should fit in the building, such as a kitchen counter or a water tank. Press it, then drag a rectangle on the blueprint.'],
+  ['#qd-xadd', 'Add a box: the same without dragging. The box appears in the room you are editing. Then give it a name, an optional note, and type its exact place and size. Boxes do not change the brick count: the floor under them is still laid.'],
   ['#qd-p-est', 'Your design: the area and the number of bricks of each kind, for every part. When you are happy, press Request a quote and a person will work out the exact price.'],
   ['#qd-reset', 'Start again clears everything.'],
 ];
@@ -945,11 +1040,13 @@ const surfOf = id => S.surfaces.find(s => s.id === id);
 
 function hintFor() {
   const sf = S.surface;
+  if (drawBox) return 'Drag a rectangle on the blueprint to make a box. Then name it and type its exact position and size in the panel on the right.';
   if (drawWall) return drawWall.a ? 'Click where the interior wall ends.' : 'Click where the interior wall starts. Corners of rooms are snapped to.';
   if (editZone != null) return `Zone ${editZone + 1}: click to add a dot, drag a dot to move it, right-click a dot to delete it. Press Done drawing when finished.`;
   if (editHole != null) return `Opening ${editHole + 1}: click to add a dot, drag a dot to move it, right-click a dot to delete it. Press Done drawing when finished.`;
-  if (isBuilding() && bview === 'house') return 'Click any wall, floor or roof to edit it with the brick tools. Drag to turn the house, scroll to zoom. Use Break the house apart to see inside.';
+  if (isBuilding() && bview === 'house') return 'Click any wall or floor to edit it with the brick tools (roofs are metal sheet). Drag to turn the house, scroll to zoom. Use Break the house apart to see inside.';
   if (isBuilding() && bview === 'plan') return 'Blueprint: click inside a room to pick it, click near its edge to add a dot, drag a dot to move it. Turn off Edit dots, then click a wall to open it.';
+  if (isRoof(sf)) return 'This roof is metal sheet, not bricks, so it has no brick tools. It follows the shape of its room: change the room in the blueprint and the roof follows.';
   if (sf.kind === 'wall') return derivedWall() ? 'This wall follows the rooms. Add doors and windows, or draw zones, with the panel on the right.' : 'Click the wall to add a dot. Drag a dot to move it. Right-click a dot to delete it. Add doors and windows with the panel on the right.';
   return 'Click the floor to add a dot. Drag a dot to move it. Right-click a dot to delete it.';
 }
@@ -964,8 +1061,12 @@ function syncModeUI() {
   $('qd-back').hidden = !focus; $('qd-back').textContent = prevView === 'house' ? 'Back to the 3D house' : 'Back to the blueprint';
   $('qd-view').hidden = b && !focus; $('qd-view').setAttribute('aria-pressed', topView);
   $('qd-edit').hidden = house; $('qd-edit').setAttribute('aria-pressed', editOn);
-  const pb = $('qd-place'); if (pb) pb.hidden = house;
+  const roof = b && isRoof(sf), pb = $('qd-place'); if (pb) pb.hidden = house || roof;
+  if (drawBox && !(b && bview === 'plan')) { drawBox = false; boxDrag = null; drawBoxGhost(); }   // the box tool only works on the blueprint
   $('qd-p-building').hidden = !b;
+  $('qd-p-roof').hidden = !roof; $('qd-p-bricks').hidden = roof;   // a roof is metal sheet: no brick tools
+  $('qd-p-extras').hidden = !b || readonly; $('qd-xdraw').setAttribute('aria-pressed', drawBox); $('qd-xdraw').textContent = drawBox ? 'Cancel drawing' : 'Draw a box on the blueprint';
+  $('qd-est-h').textContent = b ? '4. Your design' : '3. Your design';
   $('qd-p-open').hidden = !wall;
   $('qd-p-shape').hidden = house || (dw && editZone == null && editHole == null);
   $('qd-shape-tools').hidden = b ? wall : false;
@@ -973,7 +1074,7 @@ function syncModeUI() {
   $('qd-shape-h').textContent = b ? 'Shape of this room' : wall ? 'Shape of the wall' : 'Shape of the floor';
   $('qd-w-t').textContent = wall ? 'Length' : 'Width'; $('qd-l-t').textContent = wall ? 'Height' : 'Length';
   $('qd-bricks-h').textContent = b ? 'Bricks for: ' + sf.name : '2. Bricks';
-  if (!place.isOn()) { $('qd-hint').textContent = hintFor(); $('qd-hint').hidden = !(editOn || house || drawWall); }
+  if (!place.isOn()) { $('qd-hint').textContent = hintFor(); $('qd-hint').hidden = !(editOn || house || drawWall || drawBox); }
   if (wall) renderOpenings();
 }
 
@@ -990,7 +1091,7 @@ function renderBuildingUI() {
     <span class="qd-row"><button type="button" class="qd-chip" data-act="del">Remove</button></span></div>`).join('');
   $('qd-fwall-add').textContent = drawWall ? 'Cancel drawing' : 'Draw an interior wall';
   const group = (kind, title) => { const l = S.surfaces.filter(s => s.kind === kind); return l.length ? `<p class="qd-note"><strong>${title}</strong></p><div class="qd-row">${l.map(s => `<button type="button" class="qd-chip" data-sid="${esc(s.id)}" aria-pressed="${s.id === S.active}">${esc(s.name)}</button>`).join('')}</div>` : ''; };
-  $('qd-surfs').innerHTML = group('floor', 'Floors') + group('wall', 'Walls') + group('roof', 'Roofs');
+  $('qd-surfs').innerHTML = group('floor', 'Floors') + group('wall', 'Walls') + group('roof', 'Roofs (metal sheet)');
   if (f && f.id && $(f.id)) $(f.id).focus({ preventScroll: true });
 }
 
@@ -1158,6 +1259,62 @@ $('qd-explode').addEventListener('click', () => {
   if (bview !== 'house') { setView('house'); explodeT = 1; } else explodeT = explodeT ? 0 : 1;
   syncModeUI();
 });
+/* ----- furniture / other boxes: the panel (the scene part is near buildBricks) ----- */
+function renderExtras() {
+  const list = xs(), num = (k, v, l) => `<label>${l} <input data-k="${k}" value="${toField(v, U())}" inputmode="decimal" size="5" aria-label="${l}"></label>`;
+  $('qd-xlist').innerHTML = list.map(e => `<div class="qd-room qd-x" data-x="${esc(e.id)}">
+    <label>What is it? <select data-k="kind"><option value="furniture"${e.kind === 'furniture' ? ' selected' : ''}>Furniture</option><option value="other"${e.kind === 'other' ? ' selected' : ''}>Other</option></select></label>
+    <label>Name <input data-k="label" value="${esc(e.label)}" maxlength="${MAX_LABEL}" size="18" placeholder="kitchen counter, water tank"></label>
+    <label class="qd-xnote">Note (optional) <textarea data-k="note" maxlength="${MAX_NOTE}" rows="2">${esc(e.note)}</textarea></label>
+    ${num('x', e.x, 'Across')}${num('y', e.y, 'Up')}${num('w', e.w, 'Width')}${num('d', e.d, 'Depth')}${num('h', e.h, 'Height')}
+    <span class="qd-row"><button type="button" class="qd-chip" data-act="del">Remove</button></span></div>`).join('');
+  $('qd-xcount').textContent = list.length ? `${list.length} of ${MAX_EXTRAS} boxes. Across and Up are the lower left corner of the box on the blueprint.` : 'No boxes yet.';
+}
+function extrasChanged(rerender) { save(); if (rerender) renderExtras(); buildExtras(); updateSummary(); syncModeUI(); }
+function addExtra(a, b) {
+  const e = newExtra(xs(), a, b, 'furniture', 900, S.building.rooms);
+  if (!e) return toast('That is plenty of boxes');
+  xs().push(e); drawBox = false; extrasChanged(true);
+  const inp = $('qd-xlist').querySelector(`[data-x="${e.id}"] [data-k=label]`); if (inp) inp.focus({ preventScroll: false });
+  toast('Box added. Give it a name in the list on the right.');
+}
+$('qd-xdraw').addEventListener('click', () => {
+  if (drawBox) { drawBox = false; boxDrag = null; drawBoxGhost(); } else {
+    if (xs().length >= MAX_EXTRAS) return toast('That is plenty of boxes');
+    place.off(); editZone = editHole = null; drawWall = null; if (bview !== 'plan') setView('plan'); drawBox = true;
+  }
+  syncModeUI(); buildFloor();
+});
+$('qd-xadd').addEventListener('click', () => {
+  const r = roomOfSurf(S.surface) || S.building.rooms[0];
+  if (!r) return;
+  const bb = bbox(r.outline), k = (xs().length % 5) * 200, a = [snap(bb.x0 + bb.w / 2 - 500) + k, snap(bb.y0 + bb.h / 2 - 300) + k];
+  addExtra(a, [a[0] + 1000, a[1] + 600]);
+});
+$('qd-xlist').addEventListener('click', e => {
+  const b = e.target.closest('button'), row = e.target.closest('[data-x]');
+  if (!b || !row || b.dataset.act !== 'del') return;
+  S.extras = xs().filter(x => x.id !== row.dataset.x); extrasChanged(true);
+});
+$('qd-xlist').addEventListener('change', e => {
+  const row = e.target.closest('[data-x]'), k = e.target.dataset.k, i = row ? xs().findIndex(x => x.id === row.dataset.x) : -1;
+  if (i < 0 || !k) return;
+  const next = { ...xs()[i] };
+  if (k === 'kind' || k === 'label' || k === 'note') next[k] = e.target.value;
+  else {
+    const v = k === 'x' || k === 'y' ? parseSigned(e.target.value) : parseLen(e.target.value, U(), true);
+    if (v == null || !(Math.abs(v) <= 100000)) { toast('Could not read that number'); return renderExtras(); }
+    if ((k === 'w' || k === 'd' || k === 'h') && v < 10) { toast('A box must be at least 1 cm each way'); return renderExtras(); }
+    next[k] = v;
+  }
+  const c = cleanExtra({ ...next, room: undefined }, S.building.rooms);
+  if (!c) { toast('Could not read that'); return renderExtras(); }
+  xs()[i] = c;
+  for (const inp of row.querySelectorAll('[data-k]')) { const kk = inp.dataset.k; inp.value = kk === 'kind' || kk === 'label' || kk === 'note' ? c[kk] : toField(c[kk], U()); }   // show what was kept (capped, rounded)
+  extrasChanged(false);
+});
+canvas.addEventListener('pointercancel', () => { if (boxDrag) { boxDrag = null; controls.enabled = true; drawBoxGhost(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && drawBox && !document.querySelector('dialog[open]')) { drawBox = false; boxDrag = null; controls.enabled = true; drawBoxGhost(); syncModeUI(); buildFloor(); } });
 /* ===== END wall and building modes ===== */
 
 /* ===== BEGIN manual brick place mode (Q3). place.js holds the maths and is tested in Node; this block is only page wiring. =====
@@ -1172,7 +1329,7 @@ function initPlaceMode(ctx) {
   const hint = $('qd-hint'), hintText = hint.textContent, modeSel = $('qd-mode');
   let on = false, snapOn = true, rot = 0, ghost = null, ghostEdge = null, last = null, lastPt = null, pd = null;
   modeSel.add(new Option('Place every brick by hand', 'manual'));
-  const isManual = () => ctx.S().surface.fill.mode === 'manual';
+  const isManual = () => { const sf = ctx.S().surface; return sf.kind !== 'roof' && sf.fill.mode === 'manual'; };   // a roof is metal: no hand-placed bricks, whatever an old draft says
 
   const mk = (id, text, title) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'qd-btn'; b.id = id; b.textContent = text; b.title = title; return b; };
   const bPlace = mk('qd-place', 'Place bricks', 'Lay every brick by hand. Click to place one, right-click a placed brick to remove it.');
@@ -1355,7 +1512,7 @@ function loadDesign(raw, opts = {}) {
   applyLook(); everythingChanged(); frame();
   return true;
 }
-const surfaceInfo = s => { const c = results.get(s.id), r = c && c.res; return { id: s.id, name: s.name, kind: s.kind, bricks: r && !r.tooMany ? r.total.full + r.total.cut : 0, areaMm2: c ? c.area : 0 }; };
+const surfaceInfo = s => { const c = results.get(s.id), r = c && c.res; return { id: s.id, name: s.name, kind: s.kind, material: isRoof(s) ? 'metal' : 'brick', bricks: r && !r.tooMany ? r.total.full + r.total.cut : 0, areaMm2: c ? c.area : 0 }; };
 window.QuoteApp = {
   load: loadDesign,
   /** break the house apart (building designs only) */
@@ -1364,7 +1521,7 @@ window.QuoteApp = {
   focus(id) { if (!isBuilding()) return false; if (!id) { setView('house'); return true; } if (!surfOf(id)) return false; selectSurface(id, true); return true; },
   view(v) { if (!isBuilding() || !['plan', 'house'].includes(v)) return false; setView(v); return true; },
   info: () => ({ mode: S.mode, units: S.units, readonly, look, webgl: !!renderer, blank, view: bview, exploded: explodeT > 0, active: S.active,
-    surfaces: S.surfaces.map(surfaceInfo), bricks: S.surfaces.reduce((n, x) => n + surfaceInfo(x).bricks, 0) }),
+    extras: isBuilding() ? xs().map(e => ({ id: e.id, kind: e.kind, label: e.label, w: e.w, d: e.d, h: e.h })) : [], surfaces: S.surfaces.map(surfaceInfo), bricks: S.surfaces.reduce((n, x) => n + surfaceInfo(x).bricks, 0) }),
 };
 document.dispatchEvent(new CustomEvent('quoteapp:ready'));
 /* ===== END embed / read-only renderer, part 2 ===== */

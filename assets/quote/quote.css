@@ -132,3 +132,14 @@ html.qvm .qd-main.qv-no3d .qd-stage{display:none}
 .qv-card textarea{display:block;width:100%;margin-top:4px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font:inherit;font-weight:400;background:var(--white);color:var(--ink);max-width:100%;resize:vertical}
 #qv-send:disabled{opacity:.55;cursor:not-allowed}
 @media(max-width:960px){html.qvm .qd-main,html.qvm .qd-main.qv-no3d{grid-template-columns:1fr}.qv-table{font-size:.88rem}.qv-table th,.qv-table td{padding:6px 4px}}
+
+/* furniture / other boxes */
+.qd-xlabels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.qd-label--extra{background:rgba(255,243,214,.95);color:#6b3f00;font-size:12px;max-width:14em;overflow:hidden;text-overflow:ellipsis;border:1px solid #a8630a}
+.qd-label--extra.other{background:rgba(224,236,255,.95);color:#123a78;border-color:#1f4f99}
+.qd-x label{display:flex;flex-direction:column;gap:2px;font-size:.82rem;color:var(--muted)}
+.qd-x label input,.qd-x label select{width:6.2em;max-width:100%}
+.qd-x label input[data-k=label]{width:14em;max-width:100%}
+.qd-x .qd-xnote{flex:1 0 100%}
+.qd-x .qd-xnote textarea{width:100%;max-width:none;font:inherit;border:1px solid var(--line);border-radius:6px;padding:4px 6px;resize:vertical}
+.qd-xsum td:first-child{overflow-wrap:anywhere}

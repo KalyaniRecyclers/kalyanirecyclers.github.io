@@ -1,7 +1,9 @@
 // "Request a human quote" form: pure helpers (no DOM except snapshotPng, which takes the canvas as an argument).
 // Validation mirrors manager/gas/Code.gs (cleanEmail_, normalisePhone_, cleanName_, caps) so the server never says no to something we let through.
 
-export const MAX_DESIGN = 500000;       // chars of design JSON, as GAS CONFIG.MAX_DESIGN_CHARS
+import { extrasSummary } from './extras.js';
+
+export const MAX_DESIGN = 500000;      // chars of design JSON, as GAS CONFIG.MAX_DESIGN_CHARS
 export const MAX_PNG = 1500000;         // bytes, as GAS CONFIG.MAX_PNG_BYTES
 export const SEND_DELAY_MS = 2000;      // GAS silently stores nothing when elapsed is below this, so the Send button waits
 const MAX_SURFACES = 500;
@@ -43,15 +45,16 @@ const ID = /^[A-Za-z0-9_\-]{1,40}$/;
  * perType [{id,used,cut,buy,kg}]. NO prices: the public site shows none and a person quotes. Display-only for the server.
  * Only finite numbers, ids the server accepts as keys, at most 500 surfaces. null when there is nothing to send.
  */
-export function packEstimate(surfaces, E) {
+export function packEstimate(surfaces, E, extras) {
   if (!E || typeof E !== 'object') return null;
   const surf = (Array.isArray(surfaces) ? surfaces : []).filter(s => s && typeof s === 'object').slice(0, MAX_SURFACES).map(s => {
-    const counts = {};
-    for (const k of Object.keys(s.counts || {})) if (ID.test(k) && k !== '__proto__') counts[k] = { full: cnt(s.counts[k]?.full), cut: cnt(s.counts[k]?.cut) };
-    return { id: String(s.id ?? '').slice(0, 40), name: (nameOk(s.name) || 'Surface'), areaMm2: cnt(s.areaMm2), counts };
+    const counts = {}, metal = s.material === 'metal';   // metal sheet roofs have no bricks, whatever the caller sends
+    if (!metal) for (const k of Object.keys(s.counts || {})) if (ID.test(k) && k !== '__proto__') counts[k] = { full: cnt(s.counts[k]?.full), cut: cnt(s.counts[k]?.cut) };
+    return { id: String(s.id ?? '').slice(0, 40), name: (nameOk(s.name) || 'Surface'), areaMm2: cnt(s.areaMm2), ...(metal ? { material: 'metal' } : {}), counts };
   });
   if (!surf.length) return null;
-  return { surfaces: surf, ...opt({}, E, ['bricks', 'plasticKg']),
+  const ex = extrasSummary(extras);
+  return { surfaces: surf, ...(ex.length ? { extras: ex } : {}), ...opt({}, E, ['bricks', 'plasticKg']),
     perType: (Array.isArray(E.perType) ? E.perType : []).slice(0, 100).filter(p => p && ID.test(String(p.id))).map(p => opt({ id: String(p.id), used: cnt(p.used), cut: cnt(p.cut) }, p, ['buy', 'kg'])) };
 }
 
@@ -81,7 +84,7 @@ export function buildRequest(form, ctx, elapsed) {
   else { json = JSON.stringify(d); if (json.length > MAX_DESIGN) errors.design = 'Your design is too big to send. Please make it simpler, for example with fewer hand-placed bricks, and try again.'; }
   if (Object.keys(errors).length) return { ok: false, errors };
   const e = Number(elapsed);
-  return { ok: true, body: JSON.stringify({ action: 'request', name, email, phone: phoneRaw, design: d, estimate: packEstimate(c.surfaces, c.estimate), png: cleanPng(c.png),
+  return { ok: true, body: JSON.stringify({ action: 'request', name, email, phone: phoneRaw, design: d, estimate: packEstimate(c.surfaces, c.estimate, c.extras ?? (d && d.mode === 'building' ? d.extras : undefined)), png: cleanPng(c.png),
     website: String(f.website ?? ''), elapsed: Number.isFinite(e) && e > 0 ? Math.round(e) : 0 }) };
 }
 
