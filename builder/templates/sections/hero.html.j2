@@ -1,7 +1,15 @@
 {% import "macros.j2" as m %}
+{% if section.film %}
+<section class="hero hero--film" aria-label="{{ section.headline }}">
+  <img class="film-still" src="{{ asset('/assets/film/end.webp') }}" width="1920" height="1080" alt="" fetchpriority="high">
+  <video muted playsinline preload="auto" aria-hidden="true" tabindex="-1" data-films="{% for f in ['bottle', 'bag', 'cup', 'packet'] %}{{ asset('/assets/film/' ~ f ~ '.mp4') }}{% if not loop.last %} {% endif %}{% endfor %}"></video>
+  <button type="button" class="film-btn" hidden>Skip film</button>
+  <script src="{{ asset('/assets/js/film.js') }}"></script>
+{% else %}
 <section class="hero" aria-label="{{ section.headline }}">
   {% for s in section.slides %}<div class="hero__slide{% if loop.first %} is-active{% endif %}">{{ m.img(s.image, s.alt, "100vw", loop.first, not loop.first) }}</div>{% endfor %}
   {{ m.leaf(1) }}{{ m.leaf(2) }}{{ m.leaf(3) }}
+{% endif %}
   <div class="container"><div class="hero__content">
     {% if section.eyebrow %}<p class="eyebrow">{{ section.eyebrow }}</p>{% endif %}
     <h1>{{ section.headline }}</h1>
